@@ -320,8 +320,12 @@
     window.applyOrbiConfig = function (input) {
       try {
         const parsed = typeof input === 'string' ? JSON.parse(input) : input;
+        const prevEnergy = cfg.energy;
         cfg = Object.assign({}, DEFAULT_CONFIG, parsed);
         try { localStorage.setItem('orbi_config_v4', JSON.stringify(cfg)); } catch (_) {}
+        if (prevEnergy !== cfg.energy) {
+          orbi.autoActionTimer = cfg.energy === 'hyper' ? 0.8 : (cfg.energy === 'chill' ? 7.5 : 3.2);
+        }
         audio.updateVolumes();
         audio.syncMusic();
       } catch (_) {}
@@ -612,10 +616,10 @@
     }
 
     function getEnergyDelay() {
-      const vibeBias = cfg.vibe === 'mature' ? 1.4 : (cfg.vibe === 'funny' ? 0.8 : 1.0);
-      if (cfg.energy === 'hyper') return (2.8 + Math.random() * 2.2) * vibeBias;
-      if (cfg.energy === 'chill') return (8.5 + Math.random() * 5.0) * vibeBias;
-      return (4.5 + Math.random() * 4.0) * vibeBias;
+      const vibeBias = cfg.vibe === 'mature' ? 1.35 : (cfg.vibe === 'funny' ? 0.82 : 1.0);
+      if (cfg.energy === 'hyper') return (1.4 + Math.random() * 1.4) * vibeBias;
+      if (cfg.energy === 'chill') return (9.0 + Math.random() * 5.0) * vibeBias;
+      return (4.2 + Math.random() * 3.5) * vibeBias;
     }
 
     // Personality-Aware Autonomous Quirk Engine!

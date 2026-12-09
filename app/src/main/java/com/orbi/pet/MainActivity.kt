@@ -238,20 +238,6 @@ class MainActivity : AppCompatActivity() {
             updateConfig("wakeHour", p)
         })
 
-        // Live Cloud Sync URL
-        val etLiveUrl = findViewById<EditText>(R.id.etLiveUrl)
-        etLiveUrl.setText(OrbiConfig.getLiveUrl(this))
-        findViewById<Button>(R.id.btnSaveUrl).setOnClickListener {
-            val url = etLiveUrl.text.toString().trim()
-            OrbiConfig.setLiveUrl(this, url)
-            previewWebView.clearCache(true)
-            previewWebView.loadUrl(OrbiConfig.getTargetUrl(this))
-            Toast.makeText(
-                this,
-                if (url.isBlank()) "Switched to built-in offline Orbi!" else "Live Sync URL saved & refreshed!",
-                Toast.LENGTH_SHORT
-            ).show()
-        }
     }
 
     private fun populateChips(

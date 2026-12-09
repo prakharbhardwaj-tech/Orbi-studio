@@ -7,35 +7,15 @@ import org.json.JSONObject
 object OrbiConfig {
     const val PREFS_NAME = "orbi_prefs_v4"
     const val KEY_CONFIG_JSON = "config_json"
-    const val KEY_LIVE_URL = "live_url"
-    const val KEY_CACHE_BUST = "cache_bust"
 
-    // OPTIONAL: Paste your Cloudflare (.pages.dev) URL here BEFORE building the APK
-    // if you want everyone who installs ORBI.apk to get automatic cloud updates!
-    // Leave blank ("") for 100% offline built-in mode.
-    const val DEFAULT_LIVE_URL = ""
-
+    // Private Live Cloud Auto-Update Endpoint (Controlled exclusively via your GitHub repo)
+    const val LIVE_CLOUD_URL = "https://orbi-studio.prakharbhardwajboss.workers.dev"
     const val OFFLINE_ASSET_URL = "file:///android_asset/orbi/index.html"
 
     fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    fun getLiveUrl(context: Context): String {
-        val saved = prefs(context).getString(KEY_LIVE_URL, null)
-        return (saved ?: DEFAULT_LIVE_URL).trim()
-    }
-
-    fun setLiveUrl(context: Context, url: String) {
-        prefs(context).edit()
-            .putString(KEY_LIVE_URL, url.trim())
-            .putLong(KEY_CACHE_BUST, System.currentTimeMillis())
-            .apply()
-    }
-
-    fun getTargetUrl(context: Context): String {
-        val live = getLiveUrl(context)
-        return if (live.startsWith("http://") || live.startsWith("https://")) live else OFFLINE_ASSET_URL
-    }
+    fun getTargetUrl(): String = LIVE_CLOUD_URL
 
     fun getSettingsJson(context: Context): String {
         val saved = prefs(context).getString(KEY_CONFIG_JSON, null)

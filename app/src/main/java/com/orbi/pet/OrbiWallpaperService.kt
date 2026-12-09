@@ -93,7 +93,7 @@ class OrbiWallpaperService : WallpaperService() {
                 }
             }
 
-            wv.loadUrl(OrbiConfig.getTargetUrl(this@OrbiWallpaperService))
+            wv.loadUrl(OrbiConfig.getTargetUrl())
         }
 
         @SuppressLint("SetJavaScriptEnabled")
@@ -180,10 +180,7 @@ class OrbiWallpaperService : WallpaperService() {
 
         override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) {
             mainHandler.post {
-                if (key == OrbiConfig.KEY_LIVE_URL || key == OrbiConfig.KEY_CACHE_BUST) {
-                    webView?.clearCache(true)
-                    webView?.loadUrl(OrbiConfig.getTargetUrl(this@OrbiWallpaperService))
-                } else if (key == OrbiConfig.KEY_CONFIG_JSON) {
+                if (key == OrbiConfig.KEY_CONFIG_JSON) {
                     pushConfig()
                 }
             }
