@@ -54,7 +54,7 @@ class OrbiWallpaperService : WallpaperService() {
             }
         }
 
-        // Checks ONLY if the animation loop has genuinely been frozen for >2.5 seconds
+        // Checks ONLY if animation loop has genuinely frozen for >2.5s
         private val watchdogRunnable = Runnable {
             if (!isEngineVisible) return@Runnable
             val wv = webView
@@ -77,7 +77,6 @@ class OrbiWallpaperService : WallpaperService() {
 
         private fun triggerSafeRecovery(holder: SurfaceHolder?) {
             val now = System.currentTimeMillis()
-            // Cooldown of 15 seconds so it can NEVER loop-refresh on slow devices
             if (now - lastRecoveryTime < 15_000L) return
             lastRecoveryTime = now
             if (holder != null && lastSurfaceWidth > 0 && lastSurfaceHeight > 0) {
@@ -216,7 +215,6 @@ class OrbiWallpaperService : WallpaperService() {
                         if (usingSoftwareFallback) {
                             Choreographer.getInstance().postFrameCallback(frameCallback)
                         }
-                        // Wait 2.8s before verifying heartbeat so active animations are never interrupted
                         mainHandler.postDelayed(watchdogRunnable, 2800L)
                     }
                 } else {
@@ -311,3 +309,4 @@ class OrbiWallpaperService : WallpaperService() {
         }
     }
 }
+
