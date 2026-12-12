@@ -33,7 +33,8 @@
 
   <script>
     const canvas = document.getElementById('orbiCanvas');
-    const ctx = canvas.getContext('2d', { alpha: false });
+    const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
+    
 
     // =========================================================================
     // CUSTOMIZATION CONFIG (Synced live from Android APK or Browser localStorage)
@@ -349,9 +350,11 @@
     // =========================================================================
     // CANVAS & WORLD SETUP
     // =========================================================================
-    let W = window.innerWidth;
-    let H = window.innerHeight;
-    let DPR = Math.min(window.devicePixelRatio || 1, 2.5);
+    let W = window.innerWidth || 360;
+    let H = window.innerHeight || 780;
+    const initialMaxDpr = (Math.max(W, H) >= 1200) ? 1.25 : 1.5;
+    let DPR = Math.min(window.devicePixelRatio || 1, initialMaxDpr);
+    
 
     const ledCanvas = document.createElement('canvas');
     ledCanvas.width = 10; ledCanvas.height = 10;
@@ -384,7 +387,8 @@
     function resize() {
       W = window.innerWidth || 360;
       H = window.innerHeight || 780;
-      DPR = Math.min(window.devicePixelRatio || 1, 2.5);
+      const maxDpr = (Math.max(W, H) >= 1200) ? 1.25 : 1.5;
+      DPR = Math.min(window.devicePixelRatio || 1, maxDpr);
       canvas.width = Math.floor(W * DPR);
       canvas.height = Math.floor(H * DPR);
       ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -926,6 +930,28 @@
     window.addEventListener('pointermove', (e) => handlePointerMove(e.clientX, e.clientY));
     window.addEventListener('pointerup', handlePointerUp);
     window.addEventListener('pointercancel', handlePointerUp);
+    // Desktop / Laptop Mouse Hover Eye & Head Tracking
+window.addEventListener('pointermove', (e) => {
+  if (!isPointerDown && e.pointerType === 'mouse') {
+    lookAtPoint(e.clientX, e.clientY, 1.4);
+  }
+}, { passive: true });
+
+// Laptop Keyboard & Android TV D-Pad Support
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' || e.code === 'Enter') {
+    handlePointerDown(orbi.x.val, orbi.y.val);
+    setTimeout(handlePointerUp, 80);
+  } else if (e.code === 'ArrowLeft') {
+    lookAtPoint(W * 0.15, orbi.y.val, 1.8);
+  } else if (e.code === 'ArrowRight') {
+    lookAtPoint(W * 0.85, orbi.y.val, 1.8);
+  } else if (e.code === 'ArrowUp') {
+    lookAtPoint(orbi.x.val, H * 0.15, 1.8);
+  } else if (e.code === 'ArrowDown') {
+    lookAtPoint(orbi.x.val, H * 0.85, 1.8);
+  }
+});
 
     function getCurrentHour() {
       if (demoMode) return demoHour;
@@ -1977,7 +2003,8 @@
       orbi.dizzyAngle += dt * 11;
       orbi.sleepBubblePhase += dt * 1.8;
 
-      const targetR = Math.min(W, H) * (isSleeping ? 0.20 : 0.25) * (Number(cfg.sizeScale) || 1.0);
+      const baseSpan = W > H ? Math.min(W * 0.34, H * 0.44) : Math.min(W, H) * 0.50;
+      const targetR = baseSpan * (isSleeping ? 0.40 : 0.50) * (Number(cfg.sizeScale) || 1.0);
       orbi.r = damp(orbi.r, targetR, 6, dt);
 
       const idleFloatY = isSleeping
