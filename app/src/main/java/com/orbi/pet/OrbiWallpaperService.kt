@@ -16,6 +16,7 @@ import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.View
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -36,12 +37,51 @@ class OrbiWallpaperService : WallpaperService() {
         private var presentation: OrbiPresentation? = null
         private var usingSoftwareFallback = false
         private var isEngineVisible = false
+        private var lastFrameNanos = 0L
+        private var lastSurfaceWidth = 0
+        private var lastSurfaceHeight = 0
+        private var isPageLoaded = false
+        private var lastRecoveryTime = 0L
 
         private val frameCallback = object : Choreographer.FrameCallback {
             override fun doFrame(frameTimeNanos: Long) {
                 if (!usingSoftwareFallback || !isEngineVisible) return
-                drawSoftwareFrame()
+                if (frameTimeNanos - lastFrameNanos >= 16_000_000L) {
+                    lastFrameNanos = frameTimeNanos
+                    drawSoftwareFrame()
+                }
                 Choreographer.getInstance().postFrameCallback(this)
+            }
+        }
+
+        // Checks ONLY if the animation loop has genuinely been frozen for >2.5 seconds
+        private val watchdogRunnable = Runnable {
+            if (!isEngineVisible) return@Runnable
+            val wv = webView
+            val holder = surfaceHolder
+            if (wv == null) {
+                triggerSafeRecovery(holder)
+                return@Runnable
+            }
+            if (!isPageLoaded) return@Runnable
+
+            wv.evaluateJavascript(
+                "(function(){ if(!window.__orbiHeartbeat) return 'ok'; return (performance.now() - window.__orbiHeartbeat) > 2500 ? 'frozen' : 'ok'; })()"
+            ) { res ->
+                if (!isEngineVisible) return@evaluateJavascript
+                if (res != null && res.contains("frozen")) {
+                    triggerSafeRecovery(holder)
+                }
+            }
+        }
+
+        private fun triggerSafeRecovery(holder: SurfaceHolder?) {
+            val now = System.currentTimeMillis()
+            // Cooldown of 15 seconds so it can NEVER loop-refresh on slow devices
+            if (now - lastRecoveryTime < 15_000L) return
+            lastRecoveryTime = now
+            if (holder != null && lastSurfaceWidth > 0 && lastSurfaceHeight > 0) {
+                setupRenderer(holder, lastSurfaceWidth, lastSurfaceHeight)
             }
         }
 
@@ -53,6 +93,8 @@ class OrbiWallpaperService : WallpaperService() {
 
         override fun onSurfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
             super.onSurfaceChanged(holder, format, width, height)
+            lastSurfaceWidth = width
+            lastSurfaceHeight = height
             mainHandler.post { setupRenderer(holder, width, height) }
         }
 
@@ -61,10 +103,12 @@ class OrbiWallpaperService : WallpaperService() {
             teardownRenderer()
             if (width <= 0 || height <= 0) return
 
+            isPageLoaded = false
             val wv = createOrbiWebView()
             webView = wv
 
             try {
+                wv.setLayerType(View.LAYER_TYPE_HARDWARE, null)
                 val dm = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
                 val dpi = resources.displayMetrics.densityDpi
                 val vd = dm.createVirtualDisplay(
@@ -93,7 +137,7 @@ class OrbiWallpaperService : WallpaperService() {
                 }
             }
 
-            wv.loadUrl(OrbiConfig.getTargetUrl())
+            wv.loadUrl(OrbiConfig.getTargetUrl(this@OrbiWallpaperService))
         }
 
         @SuppressLint("SetJavaScriptEnabled")
@@ -115,6 +159,7 @@ class OrbiWallpaperService : WallpaperService() {
 
                 webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView?, url: String?) {
+                        isPageLoaded = true
                         pushConfig()
                         setWebVisible(isEngineVisible)
                     }
@@ -127,6 +172,16 @@ class OrbiWallpaperService : WallpaperService() {
                         if (request?.isForMainFrame == true && view?.url != OrbiConfig.OFFLINE_ASSET_URL) {
                             view?.loadUrl(OrbiConfig.OFFLINE_ASSET_URL)
                         }
+                    }
+
+                    override fun onRenderProcessGone(
+                        view: WebView?,
+                        detail: RenderProcessGoneDetail?
+                    ): Boolean {
+                        mainHandler.post {
+                            triggerSafeRecovery(surfaceHolder)
+                        }
+                        return true
                     }
                 }
             }
@@ -148,13 +203,21 @@ class OrbiWallpaperService : WallpaperService() {
         override fun onVisibilityChanged(visible: Boolean) {
             super.onVisibilityChanged(visible)
             isEngineVisible = visible
+            mainHandler.removeCallbacks(watchdogRunnable)
             mainHandler.post {
                 if (visible) {
-                    webView?.onResume()
-                    pushConfig()
-                    setWebVisible(true)
-                    if (usingSoftwareFallback) {
-                        Choreographer.getInstance().postFrameCallback(frameCallback)
+                    val holder = surfaceHolder
+                    if (webView == null && holder != null && lastSurfaceWidth > 0 && lastSurfaceHeight > 0) {
+                        setupRenderer(holder, lastSurfaceWidth, lastSurfaceHeight)
+                    } else {
+                        webView?.onResume()
+                        pushConfig()
+                        setWebVisible(true)
+                        if (usingSoftwareFallback) {
+                            Choreographer.getInstance().postFrameCallback(frameCallback)
+                        }
+                        // Wait 2.8s before verifying heartbeat so active animations are never interrupted
+                        mainHandler.postDelayed(watchdogRunnable, 2800L)
                     }
                 } else {
                     setWebVisible(false)
@@ -196,6 +259,7 @@ class OrbiWallpaperService : WallpaperService() {
         }
 
         private fun teardownRenderer() {
+            mainHandler.removeCallbacks(watchdogRunnable)
             Choreographer.getInstance().removeFrameCallback(frameCallback)
             try { presentation?.dismiss() } catch (_: Exception) {}
             presentation = null
@@ -206,6 +270,7 @@ class OrbiWallpaperService : WallpaperService() {
                 webView?.destroy()
             } catch (_: Exception) {}
             webView = null
+            isPageLoaded = false
         }
 
         override fun onSurfaceDestroyed(holder: SurfaceHolder) {
