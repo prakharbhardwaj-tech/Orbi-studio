@@ -5,6 +5,7 @@ import android.app.WallpaperManager
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
+import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -12,7 +13,6 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
-import android.widget.EditText
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
@@ -115,6 +115,7 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     private fun setupPreviewWebView() {
         previewWebView = findViewById(R.id.previewWebView)
+        previewWebView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
         previewWebView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -178,7 +179,6 @@ class MainActivity : AppCompatActivity() {
             updateConfig("energy", it)
         }
 
-        // Size Slider (0.70 .. 1.30)
         val tvSize = findViewById<TextView>(R.id.tvSizeLabel)
         val seekSize = findViewById<SeekBar>(R.id.seekSize)
         val curSize = config.optDouble("sizeScale", 1.0)
@@ -190,7 +190,6 @@ class MainActivity : AppCompatActivity() {
             updateConfig("sizeScale", scale)
         })
 
-        // Position Y Slider (0.32 .. 0.72)
         val seekPosY = findViewById<SeekBar>(R.id.seekPosY)
         val curPos = config.optDouble("posY", 0.54)
         seekPosY.progress = ((curPos - 0.32) * 100).toInt().coerceIn(0, 40)
@@ -198,7 +197,6 @@ class MainActivity : AppCompatActivity() {
             updateConfig("posY", 0.32 + (p / 100.0))
         })
 
-        // Sound FX Switch & Volume
         val switchSfx = findViewById<SwitchMaterial>(R.id.switchSfx)
         switchSfx.isChecked = config.optBoolean("sfxEnabled", true)
         switchSfx.setOnCheckedChangeListener { _, checked -> updateConfig("sfxEnabled", checked) }
@@ -207,17 +205,14 @@ class MainActivity : AppCompatActivity() {
         seekSfxVol.progress = (config.optDouble("sfxVolume", 0.75) * 100).toInt().coerceIn(0, 100)
         seekSfxVol.setOnSeekBarChangeListener(simpleSeekListener { p -> updateConfig("sfxVolume", p / 100.0) })
 
-        // Music Volume
         val seekMusicVol = findViewById<SeekBar>(R.id.seekMusicVol)
         seekMusicVol.progress = (config.optDouble("musicVolume", 0.45) * 100).toInt().coerceIn(0, 100)
         seekMusicVol.setOnSeekBarChangeListener(simpleSeekListener { p -> updateConfig("musicVolume", p / 100.0) })
 
-        // Skyline Switch
         val switchSkyline = findViewById<SwitchMaterial>(R.id.switchSkyline)
         switchSkyline.isChecked = config.optBoolean("showSkyline", true)
         switchSkyline.setOnCheckedChangeListener { _, checked -> updateConfig("showSkyline", checked) }
 
-        // Sleep & Wake Hours
         val tvSleep = findViewById<TextView>(R.id.tvSleepLabel)
         val seekSleep = findViewById<SeekBar>(R.id.seekSleepHour)
         val sleepH = config.optInt("sleepHour", 23)
@@ -237,7 +232,6 @@ class MainActivity : AppCompatActivity() {
             tvWake.text = "Wake Time: ${formatHour(p)}"
             updateConfig("wakeHour", p)
         })
-
     }
 
     private fun populateChips(
