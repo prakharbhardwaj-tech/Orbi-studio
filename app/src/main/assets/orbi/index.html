@@ -1843,6 +1843,7 @@
 
     function loop(now) {
       if (!isPageVisible) { rafId = null; return; }
+      window.__orbiHeartbeat = now;
       const rawDt = (now - lastTime) / 1000;
       lastTime = now;
       const dt = Math.min(rawDt, 0.05);
