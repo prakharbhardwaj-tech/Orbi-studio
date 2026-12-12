@@ -8,12 +8,14 @@ object OrbiConfig {
     const val PREFS_NAME = "orbi_prefs_v4"
     const val KEY_CONFIG_JSON = "config_json"
 
+    // Private Cloud Endpoint (Controlled exclusively via your GitHub + Cloudflare)
+    const val LIVE_CLOUD_URL = "https://orbi-studio.prakharbhardwajboss.workers.dev"
     const val OFFLINE_ASSET_URL = "file:///android_asset/orbi/index.html"
 
     fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    fun getTargetUrl(context: Context? = null): String = OFFLINE_ASSET_URL
+    fun getTargetUrl(context: Context? = null): String = LIVE_CLOUD_URL
 
     fun getSettingsJson(context: Context): String {
         val saved = prefs(context).getString(KEY_CONFIG_JSON, null)
