@@ -5,7 +5,6 @@
     android:layout_height="match_parent"
     android:background="#070B19">
 
-    <!-- Top App Header -->
     <LinearLayout
         android:id="@+id/topBar"
         android:layout_width="0dp"
@@ -77,7 +76,6 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Scrollable Studio Body -->
     <androidx.core.widget.NestedScrollView
         android:id="@+id/scrollBody"
         android:layout_width="0dp"
@@ -95,7 +93,6 @@
             android:layout_height="wrap_content"
             android:orientation="vertical">
 
-            <!-- Play-Store Style In-App Update Card -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardUpdateBanner"
                 android:layout_width="match_parent"
@@ -197,7 +194,6 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Live Interactive Preview Stage -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="270dp"
@@ -247,7 +243,6 @@
                 </FrameLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Companion Character Card -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -306,7 +301,6 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Look, Color & Gear Card -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -385,7 +379,6 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- World, Energy & Schedule Card -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -474,7 +467,6 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Sound & Ambient Audio Card -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -562,7 +554,6 @@
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 
-    <!-- Sticky Glass Bottom Action Bar -->
     <FrameLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"

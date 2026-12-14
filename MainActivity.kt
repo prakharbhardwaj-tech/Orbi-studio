@@ -154,21 +154,20 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupInAppUpdater() {
-        val tvVersion = findViewById<TextView?>(R.id.tvVersionBadge)
-        val btnCheckUpdate = findViewById<TextView?>(R.id.btnCheckUpdate)
-        val cardUpdate = findViewById<View?>(R.id.cardUpdateBanner)
-        val tvUpdateTitle = findViewById<TextView?>(R.id.tvUpdateTitle)
-        val tvUpdateVersionCompare = findViewById<TextView?>(R.id.tvUpdateVersionCompare)
-        val tvUpdateNotes = findViewById<TextView?>(R.id.tvUpdateNotes)
-        val progressUpdate = findViewById<ProgressBar?>(R.id.progressUpdate)
-        val tvUpdateStatus = findViewById<TextView?>(R.id.tvUpdateStatus)
-        val btnUpdateNow = findViewById<Button?>(R.id.btnUpdateNow)
-        val btnUpdateLater = findViewById<TextView?>(R.id.btnUpdateLater)
+        val tvVersion = findViewById<TextView>(R.id.tvVersionBadge)
+        val btnCheckUpdate = findViewById<TextView>(R.id.btnCheckUpdate)
+        val cardUpdate = findViewById<View>(R.id.cardUpdateBanner)
+        val tvUpdateTitle = findViewById<TextView>(R.id.tvUpdateTitle)
+        val tvUpdateVersionCompare = findViewById<TextView>(R.id.tvUpdateVersionCompare)
+        val tvUpdateNotes = findViewById<TextView>(R.id.tvUpdateNotes)
+        val progressUpdate = findViewById<ProgressBar>(R.id.progressUpdate)
+        val tvUpdateStatus = findViewById<TextView>(R.id.tvUpdateStatus)
+        val btnUpdateNow = findViewById<Button>(R.id.btnUpdateNow)
+        val btnUpdateLater = findViewById<TextView>(R.id.btnUpdateLater)
 
         val currentVerName = OrbiUpdater.getCurrentVersionName(this)
-        tvVersion?.text = "Installed: v$currentVerName"
+        tvVersion.text = "Installed: v$currentVerName"
 
-        // If OS package versionCode genuinely increased since last run, confirm it to the user!
         if (OrbiUpdater.consumeJustUpdatedFlag(this)) {
             Toast.makeText(
                 this,
@@ -179,25 +178,25 @@ class MainActivity : AppCompatActivity() {
 
         fun runCheck(manual: Boolean) {
             if (manual) {
-                btnCheckUpdate?.text = "Checking..."
+                btnCheckUpdate.text = "Checking..."
             }
             OrbiUpdater.checkForUpdate(this) { available, info, isOffline ->
                 val installedNow = OrbiUpdater.getCurrentVersionName(this)
-                tvVersion?.text = "Installed: v$installedNow"
+                tvVersion.text = "Installed: v$installedNow"
 
                 if (available && info != null) {
                     pendingRelease = info
-                    btnCheckUpdate?.text = "🔔 v${info.versionName}"
-                    tvUpdateTitle?.text = "🚀 New Update Available"
-                    tvUpdateVersionCompare?.text = "Installed: v$installedNow  →  New: v${info.versionName}"
-                    tvUpdateNotes?.text = info.notes
-                    tvUpdateStatus?.visibility = View.GONE
-                    progressUpdate?.visibility = View.GONE
-                    btnUpdateNow?.isEnabled = true
-                    btnUpdateNow?.text = "Update Now"
-                    cardUpdate?.visibility = View.VISIBLE
+                    btnCheckUpdate.text = "🔔 v${info.versionName}"
+                    tvUpdateTitle.text = "🚀 New Update Available"
+                    tvUpdateVersionCompare.text = "Installed: v$installedNow  →  New: v${info.versionName}"
+                    tvUpdateNotes.text = info.notes
+                    tvUpdateStatus.visibility = View.GONE
+                    progressUpdate.visibility = View.GONE
+                    btnUpdateNow.isEnabled = true
+                    btnUpdateNow.text = "Update Now"
+                    cardUpdate.visibility = View.VISIBLE
                 } else {
-                    btnCheckUpdate?.text = if (isOffline) "🔄 Offline" else "✅ v$installedNow"
+                    btnCheckUpdate.text = if (isOffline) "🔄 Offline" else "✅ v$installedNow"
                     if (manual) {
                         val msg = if (isOffline) {
                             "You are offline — ORBI wallpaper continues normally! Check again when online."
@@ -210,28 +209,27 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        btnCheckUpdate?.setOnClickListener { runCheck(manual = true) }
+        btnCheckUpdate.setOnClickListener { runCheck(manual = true) }
 
-        btnUpdateLater?.setOnClickListener {
-            cardUpdate?.visibility = View.GONE
+        btnUpdateLater.setOnClickListener {
+            cardUpdate.visibility = View.GONE
             pendingRelease?.let {
-                btnCheckUpdate?.text = "🔔 Update v${it.versionName}"
+                btnCheckUpdate.text = "🔔 Update v${it.versionName}"
             }
         }
 
-        btnUpdateNow?.setOnClickListener {
+        btnUpdateNow.setOnClickListener {
             val rel = pendingRelease ?: return@setOnClickListener
             startApkDownloadFlow(rel)
         }
 
-        // Silent non-blocking check on launch
         runCheck(manual = false)
     }
 
     private fun startApkDownloadFlow(rel: OrbiUpdater.ReleaseInfo) {
-        val progressUpdate = findViewById<ProgressBar?>(R.id.progressUpdate)
-        val tvUpdateStatus = findViewById<TextView?>(R.id.tvUpdateStatus)
-        val btnUpdateNow = findViewById<Button?>(R.id.btnUpdateNow)
+        val progressUpdate = findViewById<ProgressBar>(R.id.progressUpdate)
+        val tvUpdateStatus = findViewById<TextView>(R.id.tvUpdateStatus)
+        val btnUpdateNow = findViewById<Button>(R.id.btnUpdateNow)
 
         if (!OrbiUpdater.canInstallPackages(this)) {
             waitingForInstallPermission = true
@@ -245,27 +243,27 @@ class MainActivity : AppCompatActivity() {
         }
 
         installerWasLaunched = false
-        btnUpdateNow?.isEnabled = false
-        btnUpdateNow?.text = "Downloading..."
-        progressUpdate?.visibility = View.VISIBLE
-        progressUpdate?.progress = 0
-        tvUpdateStatus?.visibility = View.VISIBLE
-        tvUpdateStatus?.text = "Connecting..."
+        btnUpdateNow.isEnabled = false
+        btnUpdateNow.text = "Downloading..."
+        progressUpdate.visibility = View.VISIBLE
+        progressUpdate.progress = 0
+        tvUpdateStatus.visibility = View.VISIBLE
+        tvUpdateStatus.text = "Connecting..."
 
         OrbiUpdater.downloadAndInstallApk(
             activity = this,
             apkUrl = rel.apkUrl,
             onProgress = { pct, status ->
-                progressUpdate?.progress = pct
-                tvUpdateStatus?.text = status
+                progressUpdate.progress = pct
+                tvUpdateStatus.text = status
             },
             onInstallerLaunched = {
                 installerWasLaunched = true
             },
             onError = { err ->
-                btnUpdateNow?.isEnabled = true
-                btnUpdateNow?.text = "Retry Update"
-                tvUpdateStatus?.text = "Update paused: $err"
+                btnUpdateNow.isEnabled = true
+                btnUpdateNow.text = "Retry Update"
+                tvUpdateStatus.text = "Update paused: $err"
             }
         )
     }
@@ -453,21 +451,18 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        // If user returned from Android Package Installer without completing install, verify honestly!
         val rel = pendingRelease
         if (installerWasLaunched && rel != null) {
             installerWasLaunched = false
             val actualCode = OrbiUpdater.getCurrentVersionCode(this)
             val actualName = OrbiUpdater.getCurrentVersionName(this)
             if (actualCode < rel.versionCode) {
-                findViewById<Button?>(R.id.btnUpdateNow)?.apply {
-                    isEnabled = true
-                    text = "Finish Installing v${rel.versionName}"
-                }
-                findViewById<TextView?>(R.id.tvUpdateStatus)?.apply {
-                    visibility = View.VISIBLE
-                    text = "⚠️ Install not finished — Still on v$actualName. Tap above to complete."
-                }
+                val btnUpdateNow = findViewById<Button>(R.id.btnUpdateNow)
+                btnUpdateNow.isEnabled = true
+                btnUpdateNow.text = "Finish Installing v${rel.versionName}"
+                val tvUpdateStatus = findViewById<TextView>(R.id.tvUpdateStatus)
+                tvUpdateStatus.visibility = View.VISIBLE
+                tvUpdateStatus.text = "⚠️ Install not finished — Still on v$actualName. Tap above to complete."
             }
         }
     }

@@ -52,10 +52,6 @@ object OrbiUpdater {
         }
     }
 
-    /**
-     * Checks if the app was just updated to a newer versionCode since last launch.
-     * Returns true ONLY when the OS package versionCode genuinely increased.
-     */
     fun consumeJustUpdatedFlag(context: Context): Boolean {
         val prefs = OrbiConfig.prefs(context)
         val current = getCurrentVersionCode(context)
@@ -64,10 +60,6 @@ object OrbiUpdater {
         return previous in 1 until current
     }
 
-    /**
-     * Checks Cloudflare Worker endpoint for newer APK release metadata.
-     * Never throws or blocks if the user is offline.
-     */
     fun checkForUpdate(
         context: Context,
         onResult: (updateAvailable: Boolean, info: ReleaseInfo?, isOffline: Boolean) -> Unit
@@ -123,7 +115,6 @@ object OrbiUpdater {
             val matcher = pattern.matcher(html)
             if (!matcher.find()) return null
             val rawJson = matcher.group(1) ?: return null
-            // Sanitize accidental literal newlines inside JSON string before parsing
             val safeJson = rawJson.replace("
 ", "\n").replace("
 ", "\n")
@@ -139,9 +130,6 @@ object OrbiUpdater {
         }
     }
 
-    /**
-     * Converts standard Google Drive share URLs into direct binary APK download links
-     */
     fun normalizeDirectApkUrl(rawUrl: String): String {
         val trimmed = rawUrl.trim()
         if (trimmed.contains("drive.google.com/file/d/")) {
@@ -264,7 +252,6 @@ object OrbiUpdater {
                 }
                 conn.disconnect()
 
-                // Verify APK magic header (PK zip signature) and minimum size
                 val headerBytes = ByteArray(2)
                 targetApk.inputStream().use { it.read(headerBytes) }
                 val isValidZipApk = headerBytes[0] == 0x50.toByte() && headerBytes[1] == 0x4B.toByte()
