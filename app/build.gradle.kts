@@ -11,13 +11,26 @@ android {
         applicationId = "com.orbi.pet"
         minSdk = 24
         targetSdk = 34
-        versionCode = 8
-        versionName = "4.2.1"
+        versionCode = 9
+        versionName = "4.3.0"
+    }
+
+    signingConfigs {
+        create("orbiSign") {
+            storeFile = file("orbi-release.jks")
+            storePassword = "OrbiStudio2026!"
+            keyAlias = "orbi_key"
+            keyPassword = "OrbiStudio2026!"
+        }
     }
 
     buildTypes {
-        release {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("orbiSign")
+        }
+        getByName("release") {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("orbiSign")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
