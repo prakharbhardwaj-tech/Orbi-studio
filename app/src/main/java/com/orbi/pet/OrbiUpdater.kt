@@ -115,9 +115,8 @@ object OrbiUpdater {
             val matcher = pattern.matcher(html)
             if (!matcher.find()) return null
             val rawJson = matcher.group(1) ?: return null
-            val safeJson = rawJson.replace("
-", "\n").replace("
-", "\n")
+            val safeJson = rawJson.replace("\r\n", "\\n").replace("\n", "\\n")
+                        
             val obj = JSONObject(safeJson)
             ReleaseInfo(
                 versionCode = obj.optInt("versionCode", 0),
