@@ -2,18 +2,11 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#070b19" />
-  <title>Orbi</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta id="orbiReleaseMeta" name="orbi-release" content='{"versionCode":8,"versionName":"4.2.1","apkUrl":"","notes":"• Verified In-App Updater with real version check\n• 100% offline-safe wallpaper engine\n• Cosmic Glass UI + Double-Tap 360° Backflip"}' />
+  <title>ORBI Live Companion</title>
   <style>
-    * {
-      margin: 0;
-      padding: 0;
-      box-sizing: border-box;
-      -webkit-tap-highlight-color: transparent;
-      -webkit-user-select: none;
-      user-select: none;
-    }
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
     html, body {
       width: 100%;
       height: 100%;
@@ -32,2105 +25,1196 @@
   <canvas id="orbiCanvas"></canvas>
 
   <script>
-    const canvas = document.getElementById('orbiCanvas');
-    const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
-    
+    (() => {
+      const canvas = document.getElementById('orbiCanvas');
+      const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
 
-    // =========================================================================
-    // CUSTOMIZATION CONFIG (Synced live from Android APK or Browser localStorage)
-    // =========================================================================
-    const DEFAULT_CONFIG = {
-      petType: 'orbi',       // orbi, dog, cat, bird, bunny, panda, fox, bear, frog, penguin, owl, alien
-      gender: 'neutral',     // neutral, male, female
-      vibe: 'cute',          // funny, cute, mature
-      skin: 'natural',       // natural, gold, peach, mint, cyan, lavender, rose, midnight
-      accessory: 'auto',     // auto, ribbon, flower, sunglasses, cap, headphones, crown, chai, nightcap, none
-      skyMode: 'auto',       // auto, sunrise, day, sunset, night, aurora, pastel
-      sizeScale: 1.0,        // 0.70 to 1.30
-      posY: 0.54,            // 0.32 to 0.72
-      sleepHour: 23,         // 0 to 23
-      wakeHour: 6,           // 0 to 23
-      energy: 'normal',      // chill, normal, hyper
-      showSkyline: true,
-      sfxEnabled: true,
-      sfxVolume: 0.75,
-      musicMode: 'off',      // off, lofi, rain, crickets, musicbox
-      musicVolume: 0.45
-    };
+      let W = window.innerWidth || 360;
+      let H = window.innerHeight || 780;
+      let DPR = 1;
 
-    let cfg = Object.assign({}, DEFAULT_CONFIG);
-    let isPageVisible = true;
-    let demoMode = false;
-    let demoHour = 6;
+      function resize() {
+        W = window.innerWidth || 360;
+        H = window.innerHeight || 780;
+        const maxDpr = (Math.max(W, H) >= 1200) ? 1.25 : 1.5;
+        DPR = Math.min(window.devicePixelRatio || 1, maxDpr);
+        canvas.width = Math.floor(W * DPR);
+        canvas.height = Math.floor(H * DPR);
+        ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      }
+      window.addEventListener('resize', resize);
+      resize();
 
-    function loadInitialConfig() {
+      const cfg = {
+        petType: 'orbi',
+        gender: 'neutral',
+        vibe: 'cute',
+        skin: 'natural',
+        accessory: 'auto',
+        skyMode: 'auto',
+        sizeScale: 1.0,
+        posY: 0.54,
+        sleepHour: 23,
+        wakeHour: 6,
+        energy: 'normal',
+        showSkyline: true,
+        sfxEnabled: true,
+        sfxVolume: 0.75,
+        musicMode: 'off',
+        musicVolume: 0.45
+      };
+
       try {
         if (window.OrbiBridge && typeof window.OrbiBridge.getSettingsJson === 'function') {
-          const raw = window.OrbiBridge.getSettingsJson();
-          if (raw) cfg = Object.assign({}, DEFAULT_CONFIG, JSON.parse(raw));
-          return;
+          const initial = JSON.parse(window.OrbiBridge.getSettingsJson());
+          Object.assign(cfg, initial);
         }
-        const saved = localStorage.getItem('orbi_config_v4');
-        if (saved) cfg = Object.assign({}, DEFAULT_CONFIG, JSON.parse(saved));
       } catch (_) {}
-    }
-    loadInitialConfig();
 
-    const SKINS = {
-      gold:     { c0: '#FFF9A6', c1: '#FFD426', c2: '#F59E0B', c3: '#92400E', lid: '#F7B519', hand: '#FFD426', ear: '#E59400', earIn: '#FDE68A', glow: [255, 214, 64] },
-      peach:    { c0: '#FFF1E6', c1: '#FDBA8C', c2: '#FB7185', c3: '#9F1239', lid: '#FDA4AF', hand: '#FDBA8C', ear: '#F43F5E', earIn: '#FFE4E6', glow: [253, 164, 175] },
-      mint:     { c0: '#ECFDF5', c1: '#6EE7B7', c2: '#10B981', c3: '#065F46', lid: '#34D399', hand: '#6EE7B7', ear: '#059669', earIn: '#D1FAE5', glow: [110, 231, 183] },
-      cyan:     { c0: '#ECFEFF', c1: '#67E8F9', c2: '#06B6D4', c3: '#155E75', lid: '#22D3EE', hand: '#67E8F9', ear: '#0891B2', earIn: '#CFFAFE', glow: [103, 232, 249] },
-      lavender: { c0: '#F5F3FF', c1: '#C4B5FD', c2: '#8B5CF6', c3: '#4C1D95', lid: '#A78BFA', hand: '#C4B5FD', ear: '#7C3AED', earIn: '#EDE9FE', glow: [196, 181, 253] },
-      rose:     { c0: '#FFF1F2', c1: '#F9A8D4', c2: '#EC4899', c3: '#831843', lid: '#F472B6', hand: '#F9A8D4', ear: '#DB2777', earIn: '#FCE7F3', glow: [244, 114, 182] },
-      midnight: { c0: '#FEF3C7', c1: '#F59E0B', c2: '#78350F', c3: '#291506', lid: '#D97706', hand: '#F59E0B', ear: '#92400E', earIn: '#FDE68A', glow: [245, 158, 11] }
-    };
-
-    const PET_NATURAL_SKINS = {
-      orbi:    SKINS.gold,
-      dog:     { c0: '#FFF1D6', c1: '#E5B27A', c2: '#B8763C', c3: '#6E3F19', lid: '#D49A5E', hand: '#E5B27A', ear: '#8C4F20', earIn: '#F3D2AD', glow: [229, 178, 122] },
-      cat:     { c0: '#FFFBF0', c1: '#FDE6C4', c2: '#EAB076', c3: '#9C5C2A', lid: '#F3C794', hand: '#FDE6C4', ear: '#D99455', earIn: '#FDA4AF', glow: [253, 210, 160] },
-      bird:    { c0: '#FFFBEB', c1: '#FDE047', c2: '#EAB308', c3: '#A16207', lid: '#FACC15', hand: '#FDE047', ear: '#EAB308', earIn: '#FEF08A', glow: [253, 224, 71] },
-      bunny:   { c0: '#FFFFFF', c1: '#F8FAFC', c2: '#E2E8F0', c3: '#94A3B8', lid: '#E2E8F0', hand: '#F8FAFC', ear: '#E2E8F0', earIn: '#FBCFE8', glow: [241, 245, 249] },
-      panda:   { c0: '#FFFFFF', c1: '#F8FAFC', c2: '#E2E8F0', c3: '#94A3B8', lid: '#CBD5E1', hand: '#1E293B', ear: '#1E293B', earIn: '#334155', glow: [226, 232, 240] },
-      fox:     { c0: '#FFEDD5', c1: '#FB923C', c2: '#EA580C', c3: '#9A3412', lid: '#F97316', hand: '#FB923C', ear: '#C2410C', earIn: '#FFF7ED', glow: [251, 146, 60] },
-      bear:    { c0: '#F5E1C8', c1: '#C28A5B', c2: '#8B5A2B', c3: '#4A2C11', lid: '#A87043', hand: '#C28A5B', ear: '#7A4B22', earIn: '#E7C3A1', glow: [194, 138, 91] },
-      frog:    { c0: '#ECFCCB', c1: '#84CC16', c2: '#4D7C0F', c3: '#1A2E05', lid: '#65A30D', hand: '#84CC16', ear: '#65A30D', earIn: '#D9F99D', glow: [132, 204, 22] },
-      penguin: { c0: '#64748B', c1: '#334155', c2: '#1E293B', c3: '#0F172A', lid: '#334155', hand: '#1E293B', ear: '#1E293B', earIn: '#F8FAFC', glow: [148, 163, 184] },
-      owl:     { c0: '#FEF3C7', c1: '#D6A874', c2: '#926239', c3: '#4F3017', lid: '#B98755', hand: '#D6A874', ear: '#784A24', earIn: '#FDE68A', glow: [214, 168, 116] },
-      alien:   { c0: '#D9F99D', c1: '#4ADE80', c2: '#16A34A', c3: '#14532D', lid: '#22C55E', hand: '#4ADE80', ear: '#22C55E', earIn: '#BBF7D0', glow: [74, 222, 128] }
-    };
-
-    function getActiveSkin() {
-      if (cfg.skin === 'natural' || !SKINS[cfg.skin]) {
-        return PET_NATURAL_SKINS[cfg.petType] || SKINS.gold;
-      }
-      return SKINS[cfg.skin];
-    }
-
-    // =========================================================================
-    // PROCEDURAL WEB AUDIO ENGINE (SFX + AMBIENT MUSIC)
-    // =========================================================================
-    class OrbiAudioEngine {
-      constructor() {
-        this.ctx = null;
-        this.musicGain = null;
-        this.sfxGain = null;
-        this.activeMode = 'off';
-        this.musicNodes = [];
-        this.musicInterval = null;
-        this.chordIdx = 0;
-      }
-
-      ensure() {
-        if (!this.ctx) {
-          const AC = window.AudioContext || window.webkitAudioContext;
-          if (!AC) return false;
-          this.ctx = new AC();
-          this.sfxGain = this.ctx.createGain();
-          this.sfxGain.connect(this.ctx.destination);
-          this.musicGain = this.ctx.createGain();
-          this.musicGain.connect(this.ctx.destination);
-        }
-        if (this.ctx.state === 'suspended' && isPageVisible) {
-          this.ctx.resume().catch(() => {});
-        }
-        this.updateVolumes();
-        return true;
-      }
-
-      updateVolumes() {
-        if (!this.ctx) return;
-        const now = this.ctx.currentTime;
-        this.sfxGain.gain.setTargetAtTime(cfg.sfxEnabled ? cfg.sfxVolume * 0.45 : 0, now, 0.04);
-        this.musicGain.gain.setTargetAtTime(cfg.musicMode !== 'off' ? cfg.musicVolume * 0.35 : 0, now, 0.15);
-      }
-
-      playSfx(kind) {
-        if (!cfg.sfxEnabled || !isPageVisible) return;
-        if (!this.ensure()) return;
-        const c = this.ctx;
-        const now = c.currentTime;
-        const pitchMult = cfg.gender === 'female' ? 1.18 : (cfg.gender === 'male' ? 0.86 : 1.0);
-
-        const tone = (freq1, freq2, dur, type = 'sine', vol = 0.4, delay = 0) => {
-          const osc = c.createOscillator();
-          const g = c.createGain();
-          osc.type = type;
-          osc.frequency.setValueAtTime(freq1 * pitchMult, now + delay);
-          if (freq2 !== freq1) {
-            osc.frequency.exponentialRampToValueAtTime(Math.max(30, freq2 * pitchMult), now + delay + dur);
-          }
-          g.gain.setValueAtTime(0.0001, now + delay);
-          g.gain.linearRampToValueAtTime(vol, now + delay + 0.015);
-          g.gain.exponentialRampToValueAtTime(0.0001, now + delay + dur);
-          osc.connect(g);
-          g.connect(this.sfxGain);
-          osc.start(now + delay);
-          osc.stop(now + delay + dur + 0.02);
-        };
-
-        if (kind === 'tap') {
-          if (cfg.petType === 'bird' || cfg.petType === 'owl') {
-            tone(820, 1280, 0.09, 'sine', 0.38);
-            tone(1120, 1480, 0.08, 'sine', 0.25, 0.07);
-          } else if (cfg.petType === 'cat') {
-            tone(620, 440, 0.18, 'triangle', 0.32);
-          } else if (cfg.petType === 'dog' || cfg.petType === 'fox') {
-            tone(290, 430, 0.09, 'triangle', 0.4);
-          } else if (cfg.petType === 'frog') {
-            tone(190, 320, 0.11, 'sawtooth', 0.2);
-          } else {
-            tone(340, 560, 0.11, 'sine', 0.42);
-            tone(680, 920, 0.08, 'triangle', 0.2, 0.03);
-          }
-        } else if (kind === 'pop') {
-          tone(420, 1150, 0.075, 'sine', 0.45);
-        } else if (kind === 'boing') {
-          tone(210, 740, 0.24, 'sine', 0.5);
-          tone(420, 880, 0.18, 'triangle', 0.22, 0.06);
-        } else if (kind === 'flip') {
-          [523, 659, 784, 1046].forEach((f, i) => tone(f, f * 1.03, 0.14, 'triangle', 0.32, i * 0.055));
-        } else if (kind === 'pet') {
-          tone(587, 880, 0.16, 'sine', 0.25);
-        } else if (kind === 'giggle') {
-          tone(620, 790, 0.08, 'sine', 0.3, 0);
-          tone(700, 880, 0.08, 'sine', 0.3, 0.09);
-          tone(780, 980, 0.09, 'sine', 0.28, 0.18);
-        } else if (kind === 'grumpy') {
-          tone(190, 115, 0.22, 'sawtooth', 0.22);
-        } else if (kind === 'dizzy') {
-          tone(520, 260, 0.18, 'sine', 0.3, 0);
-          tone(260, 560, 0.18, 'sine', 0.3, 0.16);
-        } else if (kind === 'sneeze') {
-          tone(600, 180, 0.15, 'triangle', 0.36);
-        } else if (kind === 'hide') {
-          tone(480, 220, 0.16, 'sine', 0.3);
-        }
-      }
-
-      stopMusic() {
-        if (this.musicInterval) { clearInterval(this.musicInterval); this.musicInterval = null; }
-        for (const n of this.musicNodes) {
-          try { n.stop && n.stop(); } catch (_) {}
-          try { n.disconnect && n.disconnect(); } catch (_) {}
-        }
-        this.musicNodes = [];
-        this.activeMode = 'off';
-      }
-
-      syncMusic() {
-        if (!isPageVisible || cfg.musicMode === 'off') { this.stopMusic(); return; }
-        if (this.activeMode === cfg.musicMode) { this.updateVolumes(); return; }
-        this.stopMusic();
-        if (!this.ensure()) return;
-        this.activeMode = cfg.musicMode;
-
-        const c = this.ctx;
-        if (cfg.musicMode === 'rain') {
-          const bufLen = c.sampleRate * 2;
-          const buf = c.createBuffer(1, bufLen, c.sampleRate);
-          const data = buf.getChannelData(0);
-          let b0 = 0, b1 = 0, b2 = 0;
-          for (let i = 0; i < bufLen; i++) {
-            const w = Math.random() * 2 - 1;
-            b0 = 0.997 * b0 + w * 0.029;
-            b1 = 0.985 * b1 + w * 0.032;
-            b2 = 0.950 * b2 + w * 0.048;
-            data[i] = (b0 + b1 + b2 + w * 0.02) * 0.45;
-          }
-          const src = c.createBufferSource();
-          src.buffer = buf; src.loop = true;
-          const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1100;
-          src.connect(lp); lp.connect(this.musicGain); src.start();
-          this.musicNodes.push(src, lp);
-        } else if (cfg.musicMode === 'lofi') {
-          const chords = [
-            [261.63, 329.63, 392.00, 493.88],
-            [220.00, 261.63, 329.63, 392.00],
-            [174.61, 220.00, 261.63, 329.63],
-            [196.00, 246.94, 293.66, 349.23]
-          ];
-          const playChord = () => {
-            if (!isPageVisible || this.activeMode !== 'lofi') return;
-            const now = c.currentTime;
-            const notes = chords[this.chordIdx % chords.length];
-            this.chordIdx++;
-            notes.forEach((freq, idx) => {
-              const osc = c.createOscillator();
-              const lp = c.createBiquadFilter();
-              const g = c.createGain();
-              osc.type = 'triangle'; osc.frequency.value = freq;
-              lp.type = 'lowpass'; lp.frequency.value = 850;
-              g.gain.setValueAtTime(0.0001, now + idx * 0.05);
-              g.gain.linearRampToValueAtTime(0.14, now + idx * 0.05 + 0.18);
-              g.gain.exponentialRampToValueAtTime(0.0001, now + 2.6);
-              osc.connect(lp); lp.connect(g); g.connect(this.musicGain);
-              osc.start(now + idx * 0.05); osc.stop(now + 2.7);
-            });
-          };
-          playChord();
-          this.musicInterval = setInterval(playChord, 2600);
-        } else if (cfg.musicMode === 'musicbox') {
-          const scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
-          const playNote = () => {
-            if (!isPageVisible || this.activeMode !== 'musicbox') return;
-            const now = c.currentTime;
-            const f = scale[Math.floor(Math.random() * scale.length)];
-            const osc = c.createOscillator();
-            const g = c.createGain();
-            osc.type = 'sine'; osc.frequency.value = f;
-            g.gain.setValueAtTime(0.0001, now);
-            g.gain.linearRampToValueAtTime(0.22, now + 0.02);
-            g.gain.exponentialRampToValueAtTime(0.0001, now + 1.5);
-            osc.connect(g); g.connect(this.musicGain);
-            osc.start(now); osc.stop(now + 1.6);
-          };
-          playNote();
-          this.musicInterval = setInterval(playNote, 950);
-        } else if (cfg.musicMode === 'crickets') {
-          const chirp = () => {
-            if (!isPageVisible || this.activeMode !== 'crickets') return;
-            const now = c.currentTime;
-            for (let k = 0; k < 3; k++) {
-              const osc = c.createOscillator();
-              const g = c.createGain();
-              osc.type = 'sine'; osc.frequency.value = 3950 + Math.random() * 180;
-              const t0 = now + k * 0.09;
-              g.gain.setValueAtTime(0.0001, t0);
-              g.gain.linearRampToValueAtTime(0.07, t0 + 0.015);
-              g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.065);
-              osc.connect(g); g.connect(this.musicGain);
-              osc.start(t0); osc.stop(t0 + 0.08);
-            }
-          };
-          chirp();
-          this.musicInterval = setInterval(chirp, 2100);
-        }
-      }
-
-      setVisible(vis) {
-        if (!this.ctx) return;
-        if (vis) { this.ctx.resume().catch(() => {}); this.syncMusic(); }
-        else { this.ctx.suspend().catch(() => {}); }
-      }
-    }
-
-    const audio = new OrbiAudioEngine();
-
-    window.applyOrbiConfig = function (input) {
-      try {
-        const parsed = typeof input === 'string' ? JSON.parse(input) : input;
-        const prevEnergy = cfg.energy;
-        cfg = Object.assign({}, DEFAULT_CONFIG, parsed);
-        try { localStorage.setItem('orbi_config_v4', JSON.stringify(cfg)); } catch (_) {}
-        if (prevEnergy !== cfg.energy) {
-          orbi.autoActionTimer = cfg.energy === 'hyper' ? 0.8 : (cfg.energy === 'chill' ? 7.5 : 3.2);
-        }
-        audio.updateVolumes();
-        audio.syncMusic();
-      } catch (_) {}
-    };
-
-    window.orbiSetVisible = function (vis) {
-      isPageVisible = !!vis;
-      audio.setVisible(isPageVisible);
-      if (isPageVisible) {
-        lastTime = performance.now();
-        if (!rafId) rafId = requestAnimationFrame(loop);
-      }
-    };
-
-    window.orbiToggleDemo = function () {
-      demoMode = !demoMode;
-      if (demoMode) demoHour = 6;
-      return demoMode;
-    };
-
-    // =========================================================================
-    // CANVAS & WORLD SETUP
-    // =========================================================================
-    let W = window.innerWidth || 360;
-    let H = window.innerHeight || 780;
-    const initialMaxDpr = (Math.max(W, H) >= 1200) ? 1.25 : 1.5;
-    let DPR = Math.min(window.devicePixelRatio || 1, initialMaxDpr);
-    
-
-    const ledCanvas = document.createElement('canvas');
-    ledCanvas.width = 10; ledCanvas.height = 10;
-    const ledCtx = ledCanvas.getContext('2d');
-    ledCtx.fillStyle = 'rgba(255, 255, 255, 0.04)';
-    ledCtx.beginPath(); ledCtx.arc(2.5, 2.5, 1.0, 0, Math.PI * 2); ledCtx.arc(7.5, 7.5, 1.0, 0, Math.PI * 2); ledCtx.fill();
-    ledCtx.fillStyle = 'rgba(0, 0, 0, 0.035)';
-    ledCtx.beginPath(); ledCtx.arc(7.5, 2.5, 0.9, 0, Math.PI * 2); ledCtx.arc(2.5, 7.5, 0.9, 0, Math.PI * 2); ledCtx.fill();
-    const ledPattern = ctx.createPattern(ledCanvas, 'repeat');
-
-    let buildings = [];
-    function generateSkyline() {
-      buildings = [];
-      let bx = -14, seed = 73;
-      const rand = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
-      while (bx < W + 70) {
-        const bw = 34 + rand() * 48, bh = H * (0.085 + rand() * 0.125);
-        const cols = Math.max(2, Math.floor((bw - 12) / 11)), rows = Math.max(2, Math.floor((bh - 16) / 14));
-        const windows = [];
-        for (let r = 0; r < rows; r++) {
-          for (let c = 0; c < cols; c++) {
-            if (rand() > 0.44) windows.push({ rx: 7 + c * 11, ry: 10 + r * 14, warm: rand() > 0.25, phase: rand() * Math.PI * 2 });
-          }
-        }
-        buildings.push({ x: bx, w: bw, h: bh, spire: rand() > 0.7 ? 12 + rand() * 20 : 0, windows });
-        bx += bw - 3;
-      }
-    }
-
-    function resize() {
-      W = window.innerWidth || 360;
-      H = window.innerHeight || 780;
-      const maxDpr = (Math.max(W, H) >= 1200) ? 1.25 : 1.5;
-      DPR = Math.min(window.devicePixelRatio || 1, maxDpr);
-      canvas.width = Math.floor(W * DPR);
-      canvas.height = Math.floor(H * DPR);
-      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-      generateSkyline();
-    }
-    window.addEventListener('resize', resize);
-    resize();
-
-    function roundRectPath(c, x, y, w, h, r) {
-      const rad = typeof r === 'number' ? [r, r, r, r] : r;
-      c.beginPath();
-      c.moveTo(x + rad[0], y);
-      c.lineTo(x + w - rad[1], y);
-      c.quadraticCurveTo(x + w, y, x + w, y + rad[1]);
-      c.lineTo(x + w, y + h - rad[2]);
-      c.quadraticCurveTo(x + w, y + h, x + w - rad[2], y + h);
-      c.lineTo(x + rad[3], y + h);
-      c.quadraticCurveTo(x, y + h, x, y + h - rad[3]);
-      c.lineTo(x, y + rad[0]);
-      c.quadraticCurveTo(x, y, x + rad[0], y);
-      c.closePath();
-    }
-
-    class Spring {
-      constructor(val, stiffness = 175, damping = 15) {
-        this.val = val; this.target = val; this.vel = 0;
-        this.stiffness = stiffness; this.damping = damping;
-      }
-      update(dt) {
-        const steps = 2, subDt = dt / steps;
-        for (let i = 0; i < steps; i++) {
-          const force = (this.target - this.val) * this.stiffness;
-          this.vel = (this.vel + force * subDt) * Math.exp(-this.damping * subDt);
-          this.val += this.vel * subDt;
-        }
-        return this.val;
-      }
-      impulse(v) { this.vel += v; }
-    }
-
-    function damp(a, b, lambda, dt) { return a + (b - a) * (1 - Math.exp(-lambda * dt)); }
-    function lerp(a, b, t) { return a + (b - a) * t; }
-    function lerpColor(c1, c2, t) {
-      return [Math.round(lerp(c1[0], c2[0], t)), Math.round(lerp(c1[1], c2[1], t)), Math.round(lerp(c1[2], c2[2], t))];
-    }
-    function rgb(c, a = 1) { return `rgba(${c[0]}, ${c[1]}, ${c[2]}, ${a})`; }
-    function buzz(pattern = 14) { if (navigator.vibrate) { try { navigator.vibrate(pattern); } catch (_) {} } }
-
-    function projectSphere(theta, phi, yaw, pitch, R) {
-      const cosPhi = Math.cos(phi);
-      const x0 = Math.sin(theta) * cosPhi;
-      const y0 = Math.sin(phi);
-      const z0 = Math.cos(theta) * cosPhi;
-      const cosP = Math.cos(pitch), sinP = Math.sin(pitch);
-      const y1 = y0 * cosP - z0 * sinP;
-      const z1 = y0 * sinP + z0 * cosP;
-      const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
-      const x2 = x0 * cosY + z1 * sinY;
-      const z2 = -x0 * sinY + z1 * cosY;
-      const persp = 3.2 / (3.2 - z2);
-      return {
-        x: x2 * R * persp, y: y1 * R * persp, z: z2,
-        scaleX: Math.max(0.22, Math.cos(theta + yaw * 0.85)) * persp,
-        scaleY: Math.max(0.22, Math.cos(phi + pitch * 0.85)) * persp,
-        facing: Math.max(0.12, z2)
+      const PET_NATURAL = {
+        orbi:    { main: '#FFCE3A', light: '#FFF2A6', dark: '#E59400', belly: '#FFF6C7', cheek: '#FF7B89' },
+        dog:     { main: '#C98A53', light: '#EBC094', dark: '#8A5226', belly: '#F7DFC2', cheek: '#FF858D' },
+        cat:     { main: '#F4A261', light: '#FFD3A8', dark: '#C46D29', belly: '#FFF0DF', cheek: '#FF8296' },
+        bird:    { main: '#FFD43B', light: '#FFF3A8', dark: '#E09F00', belly: '#FFF8CC', cheek: '#FF758F' },
+        bunny:   { main: '#F5EFEA', light: '#FFFFFF', dark: '#CFC4BC', belly: '#FFFFFF', cheek: '#FF8FA3' },
+        panda:   { main: '#F7F9FC', light: '#FFFFFF', dark: '#CBD2DF', belly: '#FFFFFF', cheek: '#FF8FA3' },
+        fox:     { main: '#F26B21', light: '#FFA56E', dark: '#B54007', belly: '#FFF5EB', cheek: '#FF758F' },
+        bear:    { main: '#9C623B', light: '#C98E63', dark: '#66381A', belly: '#E6B894', cheek: '#FF7B89' },
+        frog:    { main: '#57CC5B', light: '#9EF09E', dark: '#2B8A32', belly: '#D8F8D4', cheek: '#FF85A1' },
+        penguin: { main: '#2C364D', light: '#566585', dark: '#161C29', belly: '#F8FAFC', cheek: '#FF8598' },
+        owl:     { main: '#8D6E63', light: '#BCAAA4', dark: '#5D4037', belly: '#EFEBE9', cheek: '#FF8A80' },
+        alien:   { main: '#5CE6A0', light: '#A8FFD2', dark: '#1FA364', belly: '#D6FFEA', cheek: '#FF7EB3' }
       };
-    }
 
-    const SKIES = {
-      sunrise:   { top: [36, 42, 90],   mid: [206, 102, 92],  bot: [254, 196, 116], night: 0.14, sun: 0.78, hill: [44, 38, 68],   bldg: [20, 18, 38], aurora: 0 },
-      morning:   { top: [38, 120, 214], mid: [106, 178, 244], bot: [194, 232, 255], night: 0.0,  sun: 1.0,  hill: [56, 104, 152], bldg: [26, 44, 76], aurora: 0 },
-      day:       { top: [28, 106, 204], mid: [94, 170, 242],  bot: [182, 224, 255], night: 0.0,  sun: 1.0,  hill: [52, 98, 146],  bldg: [24, 42, 72], aurora: 0 },
-      afternoon: { top: [52, 118, 194], mid: [142, 188, 232], bot: [240, 214, 176], night: 0.0,  sun: 0.88, hill: [68, 92, 128],  bldg: [32, 42, 66], aurora: 0 },
-      chill:     { top: [58, 98, 172],  mid: [158, 156, 214], bot: [248, 194, 156], night: 0.08, sun: 0.65, hill: [56, 62, 104],  bldg: [28, 30, 56], aurora: 0 },
-      sunset:    { top: [34, 28, 76],   mid: [184, 74, 96],   bot: [252, 158, 84],  night: 0.28, sun: 0.45, hill: [38, 26, 58],   bldg: [18, 14, 36], aurora: 0 },
-      evening:   { top: [15, 21, 50],   mid: [34, 46, 94],    bot: [80, 90, 142],   night: 0.78, sun: 0.0,  hill: [20, 26, 52],   bldg: [11, 14, 30], aurora: 0 },
-      night:     { top: [9, 14, 36],    mid: [19, 29, 66],    bot: [38, 52, 96],    night: 0.94, sun: 0.0,  hill: [13, 18, 38],   bldg: [7, 10, 22],  aurora: 0 },
-      midnight:  { top: [5, 8, 22],     mid: [12, 18, 42],    bot: [22, 32, 66],    night: 1.0,  sun: 0.0,  hill: [8, 12, 26],    bldg: [4, 6, 15],   aurora: 0 },
-      aurora:    { top: [6, 14, 32],    mid: [14, 52, 74],    bot: [42, 26, 78],    night: 0.95, sun: 0.0,  hill: [14, 28, 48],   bldg: [6, 10, 22],  aurora: 1 },
-      pastel:    { top: [146, 168, 245],mid: [236, 178, 220], bot: [254, 224, 192], night: 0.0,  sun: 0.7,  hill: [164, 134, 176],bldg: [78, 62, 104],aurora: 0 }
-    };
+      const SKIN_PALETTES = {
+        gold:     { main: '#FFD23F', light: '#FFF3A8', dark: '#D99100', belly: '#FFF7CC', cheek: '#FF7B89' },
+        peach:    { main: '#FF9E7D', light: '#FFD2C2', dark: '#D96443', belly: '#FFEAE3', cheek: '#FF5C77' },
+        mint:     { main: '#5CE1A6', light: '#B0F7D6', dark: '#239E68', belly: '#DCFCEB', cheek: '#FF7B9C' },
+        cyan:     { main: '#38BDF8', light: '#BAE6FD', dark: '#0284C7', belly: '#E0F2FE', cheek: '#FF7B9C' },
+        lavender: { main: '#B794F4', light: '#E9D8FD', dark: '#7C4DFF', belly: '#F3E8FF', cheek: '#FF7EB6' },
+        rose:     { main: '#FB7185', light: '#FECDD3', dark: '#BE123C', belly: '#FFE4E6', cheek: '#FF4769' },
+        midnight: { main: '#F59E0B', light: '#FDE68A', dark: '#B45309', belly: '#FEF3C7', cheek: '#FF758F' }
+      };
 
-    function isSleepHour(h) {
-      const s = Number(cfg.sleepHour), w = Number(cfg.wakeHour);
-      if (s === w) return false;
-      return s > w ? (h >= s || h < w) : (h >= s && h < w);
-    }
-
-    // Gender-Aware & Clock-Smart Routine Engine!
-    function getRoutine(h) {
-      let r;
-      if (isSleepHour(h) && cfg.skyMode === 'auto') {
-        r = { id: 'sleep', item: 'none', headAcc: 'nightcap', sky: 'midnight', mood: 'sleep' };
-      } else if (h >= 6 && h < 8.5) {
-        r = { id: 'morning_chai', item: 'chai', headAcc: cfg.gender === 'female' ? 'ribbon' : 'none', sky: 'sunrise', mood: 'sip' };
-      } else if (h >= 8.5 && h < 11.5) {
-        r = {
-          id: 'morning', item: 'none',
-          headAcc: cfg.gender === 'female' ? 'ribbon' : (cfg.gender === 'male' ? 'cap' : 'none'),
-          sky: 'morning', mood: 'happy'
-        };
-      } else if (h >= 11.5 && h < 13) {
-        r = {
-          id: 'coffee', item: 'coffee',
-          headAcc: cfg.gender === 'female' ? 'flower' : 'none',
-          sky: 'day', mood: 'alert'
-        };
-      } else if (h >= 13 && h < 15) {
-        r = { id: 'lunch', item: 'food', headAcc: cfg.gender === 'female' ? 'ribbon' : 'none', sky: 'afternoon', mood: 'eating' };
-      } else if (h >= 15 && h < 17) {
-        r = { id: 'chill', item: 'headphones', headAcc: 'none', sky: 'chill', mood: 'vibing' };
-      } else if (h >= 17 && h < 19.5) {
-        r = { id: 'evening_chai', item: 'chai', headAcc: cfg.gender === 'female' ? 'flower' : 'none', sky: 'sunset', mood: 'sip' };
-      } else if (h >= 19.5 && h < 21.5) {
-        r = {
-          id: 'evening', item: 'none',
-          headAcc: cfg.gender === 'female' ? 'crown' : (cfg.gender === 'male' ? 'cap' : 'none'),
-          sky: 'evening', mood: 'curious'
-        };
-      } else {
-        r = { id: 'sleepy', item: 'none', headAcc: cfg.gender === 'female' ? 'ribbon' : 'none', sky: 'night', mood: 'yawn' };
-      }
-
-      // Sky Override
-      if (cfg.skyMode !== 'auto' && SKIES[cfg.skyMode]) {
-        r.sky = cfg.skyMode;
-        if (cfg.skyMode !== 'night' && r.id === 'sleep') {
-          r.id = 'morning'; r.mood = 'happy';
-          r.headAcc = cfg.gender === 'female' ? 'ribbon' : (cfg.gender === 'male' ? 'cap' : 'none');
+      function getPalette() {
+        if (cfg.skin && cfg.skin !== 'natural' && SKIN_PALETTES[cfg.skin]) {
+          return SKIN_PALETTES[cfg.skin];
         }
+        return PET_NATURAL[cfg.petType] || PET_NATURAL.orbi;
       }
 
-      // Permanent Pinned Default Accessory Override
-      if (cfg.accessory !== 'auto') {
-        r.item = 'none';
-        r.headAcc = 'none';
-        if (cfg.accessory === 'chai' || cfg.accessory === 'headphones') r.item = cfg.accessory;
-        else if (['ribbon', 'flower', 'cap', 'crown', 'nightcap'].includes(cfg.accessory)) r.headAcc = cfg.accessory;
-      }
+      const orbi = {
+        x: W * 0.5,
+        y: H * 0.54,
+        vx: 0,
+        vy: 0,
+        r: 90,
+        squashX: 1,
+        squashY: 1,
+        lookX: 0,
+        lookY: 0,
+        targetLookX: 0,
+        targetLookY: 0,
+        lookHoldTimer: 0,
+        blinkTimer: 2.5,
+        isBlinking: false,
+        mood: 'idle',
+        moodTimer: 0,
+        actionTimer: 3.5,
+        spinTimer: 0,
+        wakeOverrideTimer: 0,
+        pettingEnergy: 0
+      };
 
-      return r;
-    }
+      let isPageVisible = true;
+      let rafId = null;
+      let lastFrameTime = performance.now();
+      let isPointerDown = false;
+      let lastPointerX = 0;
+      let lastPointerY = 0;
+      let lastTapTime = 0;
+      let lastSfxTime = 0;
 
-    let tiltParallaxX = 0, tiltParallaxY = 0;
-    window.addEventListener('deviceorientation', (e) => {
-      if (typeof e.gamma === 'number' && typeof e.beta === 'number') {
-        tiltParallaxX = Math.max(-1, Math.min(1, e.gamma / 35));
-        tiltParallaxY = Math.max(-1, Math.min(1, (e.beta - 45) / 35));
-      }
-    });
-
-    const stars = Array.from({ length: 75 }, () => ({
-      x: Math.random(), y: Math.random() * 0.72, r: 0.6 + Math.random() * 1.7,
-      phase: Math.random() * Math.PI * 2, speed: 1.4 + Math.random() * 2.8, depth: 0.4 + Math.random() * 0.6
-    }));
-    const clouds = Array.from({ length: 4 }, (_, i) => ({
-      x: i * 0.28, y: 0.1 + (i % 3) * 0.085, scale: 0.75 + (i % 2) * 0.35, speed: 0.0065 + (i % 3) * 0.003
-    }));
-    const fireflies = Array.from({ length: 16 }, () => ({
-      x: Math.random() * W, y: H * (0.64 + Math.random() * 0.28),
-      phase: Math.random() * Math.PI * 2, speed: 0.8 + Math.random() * 1.2
-    }));
-
-    let shootingStar = null, shootingTimer = 5;
-    let visitor = null;
-    const bubbles = [];
-    let bounceStar = null;
-
-    const orbi = {
-      x: new Spring(W * 0.5, 105, 14),
-      y: new Spring(H * 0.54, 105, 14),
-      scaleX: new Spring(1, 240, 14),
-      scaleY: new Spring(1, 240, 14),
-      roll: new Spring(0, 160, 13),
-      spin: new Spring(0, 135, 14),
-      yaw: new Spring(0, 150, 15),
-      pitch: new Spring(0, 150, 15),
-      eyeX: new Spring(0, 220, 18),
-      eyeY: new Spring(0, 220, 18),
-      r: Math.min(W, H) * 0.255,
-      targetYaw: 0, targetPitch: 0, targetEyeX: 0, targetEyeY: 0,
-      lookTimer: 0, blink: 0, blinkTimer: 2.2,
-      expression: 'neutral', exprTimer: 0, sleepPeekTimer: 0,
-      autoActionTimer: 4.0, sipTimer: 4.5, sipProgress: 0,
-      chewPhase: 0, breathPhase: 0, dizzyAngle: 0, wigglePhase: 0, wiggleTimer: 0,
-      sunglasses: new Spring(0, 190, 16), sunglassesTimer: 0,
-      peekHands: new Spring(0, 200, 15), peekStageTimer: 0,
-      hideBehindSkyline: 0, sneezeTimer: 0, sneezePhase: 0,
-      chargeAmount: 0, rapidTapCount: 0, lastRapidTapTime: 0, sleepBubblePhase: 0
-    };
-
-    const particles = [];
-    const ripples = [];
-
-    function spawnParticle(type, x, y, extra = {}) {
-      particles.push({
-        type, x, y,
-        vx: extra.vx ?? (Math.random() - 0.5) * 34,
-        vy: extra.vy ?? (-32 - Math.random() * 28),
-        life: 0, maxLife: extra.maxLife ?? (1.5 + Math.random() * 0.9),
-        size: extra.size ?? (type === 'zzz' ? 15 + Math.random() * 7 : 17 + Math.random() * 6),
+      const stars = Array.from({ length: 55 }, () => ({
+        x: Math.random(),
+        y: Math.random() * 0.72,
+        r: 0.8 + Math.random() * 1.8,
         phase: Math.random() * Math.PI * 2,
-        char: extra.char || '', color: extra.color || ''
-      });
-    }
+        speed: 1.2 + Math.random() * 2.2
+      }));
 
-    function spawnBubble(x, y, radius = 14 + Math.random() * 14) {
-      if (bubbles.length > 10) bubbles.shift();
-      bubbles.push({
-        x, y, r: radius, vy: -26 - Math.random() * 22, vx: (Math.random() - 0.5) * 20,
-        phase: Math.random() * Math.PI * 2, life: 0, maxLife: 7 + Math.random() * 4
-      });
-    }
+      const clouds = Array.from({ length: 5 }, (_, i) => ({
+        x: (i / 5) + Math.random() * 0.15,
+        y: 0.10 + (i % 3) * 0.08,
+        scale: 0.7 + Math.random() * 0.55,
+        speed: 0.006 + Math.random() * 0.006
+      }));
 
-    function triggerExpression(expr, duration = 2.3) {
-      orbi.expression = expr;
-      orbi.exprTimer = duration;
-    }
+      const skylineBlocks = [
+        { h: 0.08, win: [1, 0, 1] },
+        { h: 0.14, win: [1, 1, 0, 1] },
+        { h: 0.11, win: [0, 1, 1] },
+        { h: 0.17, win: [1, 1, 1, 0, 1] },
+        { h: 0.09, win: [0, 1, 0] },
+        { h: 0.15, win: [1, 0, 1, 1] },
+        { h: 0.12, win: [1, 1, 0] },
+        { h: 0.16, win: [0, 1, 1, 1, 0] },
+        { h: 0.10, win: [1, 0, 1] },
+        { h: 0.13, win: [1, 1, 0, 1] }
+      ];
 
-    function lookAtPoint(tx, ty, duration = 2.6) {
-      const ox = orbi.x.val, oy = orbi.y.val;
-      const nx = Math.max(-1, Math.min(1, (tx - ox) / (W * 0.42)));
-      const ny = Math.max(-1, Math.min(1, (ty - oy) / (H * 0.42)));
-      orbi.targetYaw = nx * 0.48;
-      orbi.targetPitch = ny * 0.38;
-      orbi.targetEyeX = nx;
-      orbi.targetEyeY = ny;
-      orbi.lookTimer = duration;
-    }
+      const particles = [];
 
-    function getEnergyDelay() {
-      const vibeBias = cfg.vibe === 'mature' ? 1.35 : (cfg.vibe === 'funny' ? 0.82 : 1.0);
-      if (cfg.energy === 'hyper') return (1.4 + Math.random() * 1.4) * vibeBias;
-      if (cfg.energy === 'chill') return (9.0 + Math.random() * 5.0) * vibeBias;
-      return (4.2 + Math.random() * 3.5) * vibeBias;
-    }
-
-    // Personality-Aware Autonomous Quirk Engine!
-    function runAutonomousQuirk(routine, isSleeping) {
-      const ox = orbi.x.val, oy = orbi.y.val;
-      if (isSleeping) {
-        orbi.scaleX.val = 1.05; orbi.scaleY.val = 0.96;
-        orbi.roll.impulse((Math.random() - 0.5) * 0.85);
-        spawnParticle('zzz', ox - orbi.r * 0.35, oy - orbi.r * 0.65);
-        return;
-      }
-      if ((routine.item === 'chai' || routine.item === 'coffee') && Math.random() < 0.35) {
-        orbi.sipProgress = 1; orbi.scaleY.val = 1.05; orbi.scaleX.val = 0.96;
-        return;
-      }
-
-      let actions;
-      if (cfg.vibe === 'mature') {
-        actions = ['curious_scan', 'cool_shades', 'cool_shades', 'calm_smile', 'sky_visitor', 'big_yawn', 'starry_wonder'];
-      } else if (cfg.vibe === 'funny') {
-        actions = ['silly_derp', 'silly_derp', 'cheeky_wink', 'cute_sneeze', 'blow_bubbles', 'giggle_wiggle', 'happy_hop', 'juggle_star', 'peekaboo_hands', 'sky_visitor'];
-        if (cfg.showSkyline) actions.push('skyline_peek');
-      } else {
-        // Cute / Sweet
-        actions = ['heart_pulse', 'shy_blush', 'starry_wonder', 'happy_hop', 'peekaboo_hands', 'blow_bubbles', 'curious_scan', 'cheeky_wink', 'sky_visitor', 'cool_shades'];
-        if (cfg.showSkyline) actions.push('skyline_peek');
-      }
-
-      const pick = actions[Math.floor(Math.random() * actions.length)];
-
-      if (pick === 'calm_smile') {
-        const side = Math.random() > 0.5 ? 1 : -1;
-        orbi.targetYaw = side * 0.28; orbi.targetPitch = -0.08;
-        orbi.lookTimer = 2.8;
-        triggerExpression('cool', 2.4);
-      } else if (pick === 'curious_scan') {
-        const side = Math.random() > 0.5 ? 1 : -1;
-        orbi.targetYaw = side * 0.44; orbi.targetPitch = -0.18;
-        orbi.targetEyeX = side * 0.92; orbi.targetEyeY = -0.35;
-        orbi.lookTimer = 2.6; orbi.roll.impulse(side * 1.3);
-        triggerExpression('surprised', 1.7);
-      } else if (pick === 'happy_hop') {
-        orbi.y.impulse(-260); orbi.scaleX.val = 0.85; orbi.scaleY.val = 1.17;
-        triggerExpression('happy', 2.2);
-        for (let i = 0; i < 4; i++) {
-          spawnParticle('sparkle', ox + (Math.random() - 0.5) * orbi.r * 1.4, oy - orbi.r * 0.6, { char: '✦', maxLife: 1.4 });
-        }
-      } else if (pick === 'cheeky_wink') {
-        const side = Math.random() > 0.5 ? 1 : -1;
-        orbi.targetYaw = side * 0.28; orbi.lookTimer = 2.1;
-        orbi.roll.impulse(-side * 1.6); orbi.scaleX.val = 1.09; orbi.scaleY.val = 0.92;
-        triggerExpression('cheeky', 2.3);
-      } else if (pick === 'heart_pulse') {
-        orbi.scaleX.val = 1.11; orbi.scaleY.val = 0.91;
-        orbi.targetPitch = -0.15; orbi.lookTimer = 2.2;
-        triggerExpression('love', 2.4);
-        spawnParticle('heart', ox - 34, oy - orbi.r * 0.65);
-        spawnParticle('heart', ox + 34, oy - orbi.r * 0.65);
-      } else if (pick === 'big_yawn') {
-        orbi.scaleX.val = 0.9; orbi.scaleY.val = 1.14;
-        orbi.targetPitch = -0.26; orbi.lookTimer = 2.5;
-        triggerExpression('yawn', 2.4);
-      } else if (pick === 'giggle_wiggle') {
-        orbi.wiggleTimer = 1.5; triggerExpression('laughing', 1.9);
-        spawnParticle('music', ox + orbi.r * 0.75, oy - orbi.r * 0.45);
-      } else if (pick === 'starry_wonder') {
-        orbi.targetPitch = -0.28; orbi.lookTimer = 2.4; orbi.scaleY.val = 1.09;
-        triggerExpression('starry', 2.3);
-        spawnParticle('sparkle', ox - 28, oy - orbi.r * 0.75, { char: '★' });
-        spawnParticle('sparkle', ox + 28, oy - orbi.r * 0.75, { char: '★' });
-      } else if (pick === 'cool_shades') {
-        orbi.sunglassesTimer = 3.6;
-        orbi.targetYaw = (Math.random() > 0.5 ? 1 : -1) * 0.24;
-        orbi.targetPitch = -0.1; orbi.lookTimer = 3.2; orbi.roll.impulse(1.1);
-        triggerExpression('cool', 3.6);
-      } else if (pick === 'peekaboo_hands') {
-        orbi.peekStageTimer = 2.4; triggerExpression('peekaboo', 2.4);
-      } else if (pick === 'skyline_peek') {
-        orbi.hideBehindSkyline = 3.4; orbi.targetYaw = 0.35; orbi.lookTimer = 3.4;
-        triggerExpression('surprised', 3.4);
-      } else if (pick === 'cute_sneeze') {
-        orbi.sneezePhase = 1; orbi.sneezeTimer = 1.15;
-        triggerExpression('sneezePrep', 1.2);
-      } else if (pick === 'blow_bubbles') {
-        orbi.scaleX.val = 1.12; orbi.scaleY.val = 0.9;
-        orbi.targetPitch = -0.22; orbi.lookTimer = 2.5;
-        triggerExpression('surprised', 1.5);
-        for (let i = 0; i < 3; i++) spawnBubble(ox + (Math.random() - 0.5) * 26, oy + orbi.r * 0.2, 12 + Math.random() * 14);
-      } else if (pick === 'silly_derp') {
-        orbi.roll.impulse((Math.random() > 0.5 ? 1 : -1) * 2.2);
-        orbi.scaleX.val = 1.1; orbi.scaleY.val = 0.92;
-        triggerExpression('silly', 2.4);
-      } else if (pick === 'shy_blush') {
-        orbi.targetYaw = (Math.random() > 0.5 ? 1 : -1) * 0.3;
-        orbi.targetPitch = 0.16; orbi.lookTimer = 2.4;
-        orbi.scaleX.val = 1.08; orbi.scaleY.val = 0.92;
-        triggerExpression('shy', 2.4);
-      } else if (pick === 'juggle_star') {
-        bounceStar = { x: ox + (Math.random() - 0.5) * 30, y: oy - orbi.r * 1.4, vx: (Math.random() - 0.5) * 45, vy: -220, rot: 0, bounces: 0 };
-        triggerExpression('happy', 2.6);
-      } else if (pick === 'sky_visitor') {
-        const fromLeft = Math.random() > 0.5;
-        const kind = curNight > 0.55 ? 'firefly' : (Math.random() > 0.45 ? 'butterfly' : 'plane');
-        visitor = {
-          kind, x: fromLeft ? -25 : W + 25, y: H * (0.18 + Math.random() * 0.24),
-          vx: (fromLeft ? 1 : -1) * (W * (kind === 'plane' ? 0.28 : 0.21)),
-          phase: Math.random() * Math.PI * 2, life: 0, maxLife: 5.8
-        };
-        triggerExpression('surprised', 1.3);
-      }
-    }
-
-    let curTop = [5, 8, 22], curMid = [12, 18, 42], curBot = [22, 32, 66];
-    let curHill = [8, 12, 26], curBldg = [4, 6, 15], curNight = 1, curSun = 0, curAurora = 0;
-
-    // Touch & Gesture Engine
-    let lastOrbiTap = 0, isPointerDown = false, pointerDownTime = 0;
-    let pointerStartX = 0, pointerStartY = 0, pointerX = 0, pointerY = 0;
-    let lastPointerX = 0, lastPointerY = 0, lastMoveTime = 0;
-    let rubDistance = 0, swipeAccumulator = 0, holdingOnOrbi = false, holdingSkyToy = false;
-
-    function handlePointerDown(x, y) {
-      audio.ensure();
-      audio.syncMusic();
-
-      isPointerDown = true;
-      pointerDownTime = performance.now();
-      pointerStartX = x; pointerStartY = y;
-      pointerX = x; pointerY = y;
-      lastPointerX = x; lastPointerY = y;
-      lastMoveTime = pointerDownTime;
-      rubDistance = 0; swipeAccumulator = 0;
-      holdingOnOrbi = false; holdingSkyToy = false;
-
-      for (let i = bubbles.length - 1; i >= 0; i--) {
-        const b = bubbles[i];
-        if (Math.hypot(x - b.x, y - b.y) <= b.r + 24) {
-          bubbles.splice(i, 1);
-          buzz(12); audio.playSfx('pop');
-          ripples.push({ x: b.x, y: b.y, r: b.r * 0.6, alpha: 0.8 });
-          for (let k = 0; k < 7; k++) {
-            const a = (k / 7) * Math.PI * 2;
-            spawnParticle('sparkle', b.x, b.y, { vx: Math.cos(a) * 80, vy: Math.sin(a) * 80, maxLife: 0.75, size: 13, char: '•', color: '#BAE6FD' });
-          }
-          lookAtPoint(b.x, b.y, 2.0);
-          orbi.scaleX.val = 1.09; orbi.scaleY.val = 0.92;
-          triggerExpression('surprised', 1.6);
-          return;
+      function spawnBurst(x, y, symbol, count = 6) {
+        if (particles.length > 42) particles.splice(0, particles.length - 30);
+        for (let i = 0; i < count; i++) {
+          const ang = (-Math.PI / 2) + (Math.random() - 0.5) * 2.4;
+          const spd = 70 + Math.random() * 130;
+          particles.push({
+            x: x + (Math.random() - 0.5) * 30,
+            y: y + (Math.random() - 0.5) * 20,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd - 30,
+            life: 1.0,
+            decay: 0.85 + Math.random() * 0.45,
+            size: 16 + Math.random() * 10,
+            symbol
+          });
         }
       }
 
-      ripples.push({ x, y, r: 5, alpha: 0.65 });
-      lookAtPoint(x, y, 2.8);
+      let audioCtx = null;
+      let musicInterval = null;
+      let rainNode = null;
 
-      const ox = orbi.x.val, oy = orbi.y.val;
-      const dx = x - ox, dy = y - oy;
-      const dist = Math.hypot(dx, dy);
+      function ensureAudio() {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (audioCtx && audioCtx.state === 'suspended' && isPageVisible) {
+          audioCtx.resume().catch(() => {});
+        }
+        return audioCtx;
+      }
 
-      const h = getCurrentHour();
-      const routine = getRoutine(h);
-      const isSleeping = routine.id === 'sleep' && !demoMode;
+      function playSfx(type) {
+        if (!cfg.sfxEnabled || !isPageVisible) return;
+        const now = performance.now();
+        if (now - lastSfxTime < 90) return;
+        lastSfxTime = now;
 
-      if (dist <= orbi.r * 1.18) {
-        holdingOnOrbi = true;
-        if (orbi.hideBehindSkyline > 0) {
-          orbi.hideBehindSkyline = 0;
-          orbi.y.impulse(-300); orbi.scaleX.val = 0.85; orbi.scaleY.val = 1.18;
-          triggerExpression('laughing', 2.0); audio.playSfx('giggle'); buzz(20);
+        const ctxAudio = ensureAudio();
+        if (!ctxAudio || ctxAudio.state !== 'running') return;
+
+        const vol = Math.max(0.01, Math.min(1, Number(cfg.sfxVolume) || 0.75)) * 0.22;
+        const t = ctxAudio.currentTime;
+        const osc = ctxAudio.createOscillator();
+        const gain = ctxAudio.createGain();
+        osc.connect(gain);
+        gain.connect(ctxAudio.destination);
+
+        if (type === 'boing') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(240, t);
+          osc.frequency.exponentialRampToValueAtTime(560, t + 0.14);
+          gain.gain.setValueAtTime(vol, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+          osc.start(t);
+          osc.stop(t + 0.19);
+        } else if (type === 'happy' || type === 'spin') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(523.25, t);
+          osc.frequency.setValueAtTime(659.25, t + 0.07);
+          osc.frequency.setValueAtTime(783.99, t + 0.14);
+          gain.gain.setValueAtTime(vol, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+          osc.start(t);
+          osc.stop(t + 0.29);
+        } else if (type === 'love') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(440, t);
+          osc.frequency.exponentialRampToValueAtTime(660, t + 0.22);
+          gain.gain.setValueAtTime(vol * 0.8, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+          osc.start(t);
+          osc.stop(t + 0.27);
+        }
+      }
+
+      function stopAmbientMusic() {
+        if (musicInterval) {
+          clearInterval(musicInterval);
+          musicInterval = null;
+        }
+        if (rainNode) {
+          try { rainNode.stop(); rainNode.disconnect(); } catch (_) {}
+          rainNode = null;
+        }
+      }
+
+      function syncAmbientMusic() {
+        stopAmbientMusic();
+        if (!isPageVisible || !cfg.musicMode || cfg.musicMode === 'off') return;
+        const ctxAudio = ensureAudio();
+        if (!ctxAudio) return;
+
+        const mVol = Math.max(0.01, Math.min(1, Number(cfg.musicVolume) || 0.45)) * 0.14;
+
+        if (cfg.musicMode === 'rain') {
+          const bufferSize = ctxAudio.sampleRate * 2;
+          const buffer = ctxAudio.createBuffer(1, bufferSize, ctxAudio.sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+
+          const noise = ctxAudio.createBufferSource();
+          noise.buffer = buffer;
+          noise.loop = true;
+
+          const filter = ctxAudio.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.value = 650;
+
+          const g = ctxAudio.createGain();
+          g.gain.value = mVol * 0.85;
+
+          noise.connect(filter);
+          filter.connect(g);
+          g.connect(ctxAudio.destination);
+          noise.start();
+          rainNode = noise;
+        } else {
+          const scales = {
+            lofi: [261.63, 329.63, 392.00, 493.88, 392.00, 329.63],
+            musicbox: [523.25, 659.25, 783.99, 1046.50, 783.99, 659.25],
+            crickets: [4100, 4250, 4100]
+          };
+          const notes = scales[cfg.musicMode] || scales.lofi;
+          let step = 0;
+          const stepMs = cfg.musicMode === 'crickets' ? 1400 : 750;
+
+          musicInterval = setInterval(() => {
+            if (!isPageVisible || !audioCtx || audioCtx.state !== 'running') return;
+            const curVol = Math.max(0.01, Math.min(1, Number(cfg.musicVolume) || 0.45)) * 0.12;
+            const t = audioCtx.currentTime;
+            const osc = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            osc.type = cfg.musicMode === 'crickets' ? 'sine' : 'triangle';
+            osc.frequency.setValueAtTime(notes[step % notes.length], t);
+            g.gain.setValueAtTime(0.0001, t);
+            g.gain.linearRampToValueAtTime(curVol, t + 0.04);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + (cfg.musicMode === 'crickets' ? 0.18 : 0.65));
+            osc.connect(g);
+            g.connect(audioCtx.destination);
+            osc.start(t);
+            osc.stop(t + 0.7);
+            step++;
+          }, stepMs);
+        }
+      }
+
+      function damp(a, b, lambda, dt) {
+        return a + (b - a) * (1 - Math.exp(-lambda * dt));
+      }
+
+      function isSleepSchedule() {
+        const h = new Date().getHours();
+        const s = Number(cfg.sleepHour);
+        const w = Number(cfg.wakeHour);
+        if (s === w) return false;
+        if (s > w) return h >= s || h < w;
+        return h >= s && h < w;
+      }
+
+      function isCurrentlySleeping() {
+        return isSleepSchedule() && orbi.wakeOverrideTimer <= 0;
+      }
+
+      function resolveSkyKey() {
+        if (cfg.skyMode && cfg.skyMode !== 'auto') return cfg.skyMode;
+        const h = new Date().getHours();
+        if (h >= 5 && h < 8) return 'sunrise';
+        if (h >= 8 && h < 17) return 'day';
+        if (h >= 17 && h < 20) return 'sunset';
+        return 'night';
+      }
+
+      function resolveAccessory(sleeping) {
+        if (cfg.accessory && cfg.accessory !== 'auto') return cfg.accessory;
+        if (sleeping) return 'nightcap';
+        const h = new Date().getHours();
+        if (h >= 7 && h < 10) return 'chai';
+        if (h >= 11 && h < 16) return 'sunglasses';
+        if (h >= 18 && h < 22) return 'headphones';
+        return 'none';
+      }
+
+      function getEnergyMultiplier() {
+        if (cfg.energy === 'chill') return 0.55;
+        if (cfg.energy === 'hyper') return 1.85;
+        return 1.0;
+      }
+
+      function setMood(mood, duration = 2.4) {
+        orbi.mood = mood;
+        orbi.moodTimer = duration;
+      }
+
+      function lookAtPoint(px, py, hold = 1.6) {
+        const dx = (px - orbi.x) / Math.max(120, W * 0.45);
+        const dy = (py - orbi.y) / Math.max(120, H * 0.45);
+        orbi.targetLookX = Math.max(-1, Math.min(1, dx));
+        orbi.targetLookY = Math.max(-1, Math.min(1, dy));
+        orbi.lookHoldTimer = hold;
+      }
+
+      function handlePointerDown(x, y) {
+        ensureAudio();
+        if (cfg.musicMode !== 'off' && !musicInterval && !rainNode) {
+          syncAmbientMusic();
+        }
+        isPointerDown = true;
+        lastPointerX = x;
+        lastPointerY = y;
+        lookAtPoint(x, y, 2.0);
+
+        if (isSleepSchedule() && orbi.wakeOverrideTimer <= 0) {
+          orbi.wakeOverrideTimer = 18;
+          setMood('surprised', 1.8);
+          orbi.vy = -220;
+          orbi.squashX = 1.16;
+          orbi.squashY = 0.84;
+          spawnBurst(orbi.x, orbi.y - orbi.r * 0.5, '💤', 4);
+          playSfx('boing');
           return;
         }
 
         const now = performance.now();
-        const isDoubleTap = now - lastOrbiTap < 320;
-        lastOrbiTap = now;
-        orbi.rapidTapCount = (now - orbi.lastRapidTapTime < 700) ? orbi.rapidTapCount + 1 : 1;
-        orbi.lastRapidTapTime = now;
-        buzz(isDoubleTap ? 28 : 14);
-
-        if (isDoubleTap && !isSleeping && orbi.rapidTapCount <= 3) {
-          orbi.y.impulse(-440); orbi.scaleX.val = 0.8; orbi.scaleY.val = 1.24;
-          orbi.spin.val = 0; orbi.spin.target = Math.PI * 2;
-          triggerExpression('starry', 2.4); audio.playSfx('flip');
-          for (let i = 0; i < 10; i++) {
-            const ang = (i / 10) * Math.PI * 2;
-            spawnParticle('sparkle', ox + Math.cos(ang) * 28, oy + Math.sin(ang) * 28, {
-              vx: Math.cos(ang) * 98, vy: Math.sin(ang) * 98 - 20, maxLife: 1.15, char: i % 2 === 0 ? '★' : '✦'
-            });
-          }
-          return;
-        }
-
-        orbi.scaleX.val = 1.19; orbi.scaleY.val = 0.82;
-        orbi.roll.impulse((dx / orbi.r) * 2.5);
-
-        if (isSleeping) {
-          orbi.sleepPeekTimer = 3.0; triggerExpression('sleepyPeek', 3.0); audio.playSfx('tap');
-        } else if (orbi.rapidTapCount >= 7) {
-          orbi.rapidTapCount = 0; triggerExpression('grumpy', 2.8); orbi.wiggleTimer = 0.6;
-          audio.playSfx('grumpy');
-          spawnParticle('steam', ox - orbi.r * 0.5, oy - orbi.r * 0.7, { vx: -45, vy: -45 });
-          spawnParticle('steam', ox + orbi.r * 0.5, oy - orbi.r * 0.7, { vx: 45, vy: -45 });
-          buzz([18, 40, 22]);
-        } else if (orbi.rapidTapCount >= 4) {
-          triggerExpression('laughing', 2.0); orbi.wiggleTimer = 0.9; audio.playSfx('giggle');
-          spawnParticle('music', ox + (Math.random() - 0.5) * 50, oy - orbi.r * 0.7);
+        if (now - lastTapTime < 320) {
+          orbi.spinTimer = 0.65;
+          orbi.vy = -380;
+          orbi.squashX = 0.84;
+          orbi.squashY = 1.18;
+          setMood('happy', 2.6);
+          spawnBurst(orbi.x, orbi.y, '✨', 8);
+          playSfx('spin');
         } else {
-          audio.playSfx('tap');
-          const choices = cfg.vibe === 'mature'
-            ? ['cool', 'wink', 'happy', 'surprised', 'starry']
-            : (cfg.vibe === 'funny'
-                ? ['silly', 'cheeky', 'laughing', 'peekaboo', 'wink', 'surprised', 'cool']
-                : ['happy', 'love', 'shy', 'wink', 'starry', 'peekaboo', 'cheeky', 'cool']);
-          const chosen = choices[Math.floor(Math.random() * choices.length)];
-          if (chosen === 'cool') { orbi.sunglassesTimer = 3.2; triggerExpression('cool', 3.2); }
-          else if (chosen === 'peekaboo') { orbi.peekStageTimer = 2.2; triggerExpression('peekaboo', 2.2); }
-          else { triggerExpression(chosen, 2.3); }
-          if (chosen === 'love') {
-            spawnParticle('heart', ox - 34, oy - orbi.r * 0.65);
-            spawnParticle('heart', ox + 34, oy - orbi.r * 0.65);
-          } else if (chosen === 'starry' || chosen === 'happy') {
-            spawnParticle('sparkle', ox + (Math.random() - 0.5) * 55, oy - orbi.r * 0.75, { char: '✦' });
+          const moods = ['happy', 'love', 'surprised', 'wink', 'silly'];
+          const pick = moods[Math.floor(Math.random() * moods.length)];
+          setMood(pick, 2.2);
+          orbi.vy = -240 * getEnergyMultiplier();
+          orbi.squashX = 1.18;
+          orbi.squashY = 0.82;
+          spawnBurst(x, y, pick === 'love' ? '❤️' : '⭐', 5);
+          playSfx(pick === 'love' ? 'love' : 'boing');
+        }
+        lastTapTime = now;
+      }
+
+      function handlePointerMove(x, y) {
+        lookAtPoint(x, y, 1.4);
+        if (!isPointerDown) return;
+        const dist = Math.hypot(x - lastPointerX, y - lastPointerY);
+        if (dist > 10) {
+          orbi.pettingEnergy += dist * 0.015;
+          if (orbi.pettingEnergy > 1.2) {
+            orbi.pettingEnergy = 0;
+            setMood('love', 2.0);
+            spawnBurst(x, y - 15, '❤️', 3);
+            playSfx('love');
           }
         }
-      } else {
-        buzz(10); audio.playSfx('pop');
-        if (Math.random() < 0.58 && !isSleeping) spawnBubble(x, y, 14 + Math.random() * 12);
-        else spawnParticle('sparkle', x, y, { vx: 0, vy: -24, maxLife: 0.95, size: 16, char: '✦' });
+        lastPointerX = x;
+        lastPointerY = y;
+      }
 
-        if (isSleeping) {
-          orbi.sleepPeekTimer = 2.6; triggerExpression('sleepyPeek', 2.6);
+      function handlePointerUp() {
+        isPointerDown = false;
+      }
+
+      window.addEventListener('pointerdown', (e) => handlePointerDown(e.clientX, e.clientY), { passive: true });
+      window.addEventListener('pointermove', (e) => handlePointerMove(e.clientX, e.clientY), { passive: true });
+      window.addEventListener('pointerup', handlePointerUp, { passive: true });
+      window.addEventListener('pointercancel', handlePointerUp, { passive: true });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space' || e.code === 'Enter') {
+          handlePointerDown(orbi.x, orbi.y);
+          setTimeout(handlePointerUp, 80);
+        } else if (e.code === 'ArrowLeft') {
+          lookAtPoint(W * 0.15, orbi.y, 1.8);
+        } else if (e.code === 'ArrowRight') {
+          lookAtPoint(W * 0.85, orbi.y, 1.8);
+        } else if (e.code === 'ArrowUp') {
+          lookAtPoint(orbi.x, H * 0.15, 1.8);
+        } else if (e.code === 'ArrowDown') {
+          lookAtPoint(orbi.x, H * 0.85, 1.8);
+        }
+      });
+
+      window.applyOrbiConfig = function (raw) {
+        try {
+          const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+          const prevEnergy = cfg.energy;
+          const prevMusic = cfg.musicMode;
+          const prevMusicVol = cfg.musicVolume;
+          Object.assign(cfg, parsed);
+
+          if (cfg.energy !== prevEnergy) {
+            orbi.actionTimer = 0.2;
+          }
+          if (cfg.musicMode !== prevMusic || cfg.musicVolume !== prevMusicVol) {
+            syncAmbientMusic();
+          }
+        } catch (_) {}
+      };
+
+      window.orbiSetVisible = function (visible) {
+        isPageVisible = Boolean(visible);
+        isPointerDown = false;
+        if (isPageVisible) {
+          lastFrameTime = performance.now();
+          if (audioCtx && audioCtx.state === 'suspended') {
+            audioCtx.resume().catch(() => {});
+          }
+          if (cfg.musicMode !== 'off' && !musicInterval && !rainNode) {
+            syncAmbientMusic();
+          }
+          if (!rafId) rafId = requestAnimationFrame(loop);
         } else {
-          orbi.scaleX.val = 1.07; orbi.scaleY.val = 0.94;
-          orbi.roll.impulse((dx / W) * 2.2);
-          if (y < H * 0.35) triggerExpression(Math.random() > 0.45 ? 'starry' : 'surprised', 1.8);
-          else if (Math.abs(dx) > W * 0.25) triggerExpression(Math.random() > 0.5 ? 'wink' : 'cheeky', 1.8);
-          else triggerExpression(Math.random() > 0.5 ? 'happy' : 'shy', 1.8);
-        }
-      }
-    }
-
-    function handlePointerMove(x, y) {
-      if (!isPointerDown) return;
-      pointerX = x; pointerY = y;
-      const now = performance.now();
-      const dtMove = Math.max(0.008, (now - lastMoveTime) / 1000);
-      const vx = (x - lastPointerX) / dtMove;
-      const vy = (y - lastPointerY) / dtMove;
-      const stepDist = Math.hypot(x - lastPointerX, y - lastPointerY);
-      lookAtPoint(x, y, 2.4);
-
-      const ox = orbi.x.val, oy = orbi.y.val;
-      const dx = x - ox, dy = y - oy;
-      const dist = Math.hypot(dx, dy);
-
-      if (dist <= orbi.r * 1.25) {
-        if (Math.abs(vx) > 1350 && Math.abs(vx) > Math.abs(vy) * 1.4) {
-          swipeAccumulator += stepDist;
-          if (swipeAccumulator > 135) {
-            swipeAccumulator = 0; holdingOnOrbi = false; orbi.chargeAmount = 0;
-            triggerExpression('dizzy', 2.8); orbi.roll.impulse(vx > 0 ? 5.0 : -5.0);
-            audio.playSfx('dizzy'); buzz(24);
+          if (rafId) {
+            cancelAnimationFrame(rafId);
+            rafId = null;
           }
-        } else if (cfg.showSkyline && vy > 1050 && (y - pointerStartY) > 70 && orbi.hideBehindSkyline <= 0) {
-          holdingOnOrbi = false; orbi.chargeAmount = 0;
-          orbi.hideBehindSkyline = 3.8; triggerExpression('surprised', 3.8);
-          audio.playSfx('hide'); buzz(18);
-        } else if (dy < 0 && Math.abs(vx) < 900) {
-          rubDistance += stepDist;
-          if (rubDistance > 36) {
-            rubDistance = 0; holdingOnOrbi = false; orbi.chargeAmount = 0;
-            triggerExpression('bliss', 1.6); orbi.scaleX.val = 1.07; orbi.scaleY.val = 0.93;
-            audio.playSfx('pet');
-            spawnParticle('heart', x + (Math.random() - 0.5) * 34, y - 18);
-          }
+          stopAmbientMusic();
         }
-      }
-      lastPointerX = x; lastPointerY = y; lastMoveTime = now;
-    }
+      };
 
-    function handlePointerUp() {
-      if (!isPointerDown) return;
-      if (holdingOnOrbi && orbi.chargeAmount > 0.35) {
-        const power = orbi.chargeAmount;
-        orbi.y.impulse(-340 - power * 260);
-        orbi.scaleX.val = 0.78; orbi.scaleY.val = 1.28;
-        triggerExpression('starry', 2.2); audio.playSfx('boing'); buzz(25);
-        const ox = orbi.x.val, oy = orbi.y.val;
-        for (let i = 0; i < 8; i++) {
-          const ang = (i / 8) * Math.PI * 2;
-          spawnParticle('sparkle', ox, oy, { vx: Math.cos(ang) * 110, vy: Math.sin(ang) * 110, maxLife: 1.0, char: '★' });
-        }
-      }
-      if (holdingSkyToy) {
-        for (let i = 0; i < 7; i++) {
-          const ang = (i / 7) * Math.PI * 2;
-          spawnParticle('sparkle', pointerX, pointerY, { vx: Math.cos(ang) * 70, vy: Math.sin(ang) * 70, maxLife: 0.9, char: '✦' });
-        }
-        audio.playSfx('pop'); triggerExpression('happy', 1.6);
-      }
-      isPointerDown = false; holdingOnOrbi = false; holdingSkyToy = false; orbi.chargeAmount = 0;
-    }
+      window.orbiToggleDemo = function () {
+        orbi.spinTimer = 0.65;
+        orbi.vy = -340;
+        const moods = ['happy', 'love', 'wink', 'silly', 'cool'];
+        setMood(moods[Math.floor(Math.random() * moods.length)], 2.5);
+        spawnBurst(orbi.x, orbi.y, '✨', 7);
+        playSfx('spin');
+      };
 
-    window.addEventListener('pointerdown', (e) => handlePointerDown(e.clientX, e.clientY));
-    window.addEventListener('pointermove', (e) => handlePointerMove(e.clientX, e.clientY));
-    window.addEventListener('pointerup', handlePointerUp);
-    window.addEventListener('pointercancel', handlePointerUp);
-    // Desktop / Laptop Mouse Hover Eye & Head Tracking
-window.addEventListener('pointermove', (e) => {
-  if (!isPointerDown && e.pointerType === 'mouse') {
-    lookAtPoint(e.clientX, e.clientY, 1.4);
-  }
-}, { passive: true });
+      function drawSky(t, skyKey) {
+        const palettes = {
+          sunrise: ['#FF7E5F', '#FEB47B', '#FFE29F'],
+          day:     ['#1E90FF', '#56CCF2', '#B2EBF2'],
+          sunset:  ['#2C1654', '#B83B5E', '#F08A5D'],
+          night:   ['#060918', '#0F1B3D', '#1B2E59'],
+          aurora:  ['#050B14', '#0B2E3B', '#14535E'],
+          pastel:  ['#F8BBD0', '#E1BEE7', '#BBDEFB']
+        };
+        const cols = palettes[skyKey] || palettes.day;
+        const grad = ctx.createLinearGradient(0, 0, 0, H);
+        grad.addColorStop(0, cols[0]);
+        grad.addColorStop(0.55, cols[1]);
+        grad.addColorStop(1, cols[2]);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, W, H);
 
-// Laptop Keyboard & Android TV D-Pad Support
-window.addEventListener('keydown', (e) => {
-  if (e.code === 'Space' || e.code === 'Enter') {
-    handlePointerDown(orbi.x.val, orbi.y.val);
-    setTimeout(handlePointerUp, 80);
-  } else if (e.code === 'ArrowLeft') {
-    lookAtPoint(W * 0.15, orbi.y.val, 1.8);
-  } else if (e.code === 'ArrowRight') {
-    lookAtPoint(W * 0.85, orbi.y.val, 1.8);
-  } else if (e.code === 'ArrowUp') {
-    lookAtPoint(orbi.x.val, H * 0.15, 1.8);
-  } else if (e.code === 'ArrowDown') {
-    lookAtPoint(orbi.x.val, H * 0.85, 1.8);
-  }
-});
-
-    function getCurrentHour() {
-      if (demoMode) return demoHour;
-      const d = new Date();
-      return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
-    }
-
-    // =========================================================================
-    // DRAWING: ATMOSPHERE & SKYLINE
-    // =========================================================================
-    function drawAtmosphere(nightAmt, sunAmt, auroraAmt, time) {
-      const px = tiltParallaxX * 14, py = tiltParallaxY * 8;
-      if (auroraAmt > 0.05) {
-        ctx.save(); ctx.globalAlpha = auroraAmt * 0.42;
-        for (let band = 0; band < 3; band++) {
-          const g = ctx.createLinearGradient(0, H * (0.1 + band * 0.12), W, H * (0.28 + band * 0.12));
-          g.addColorStop(0, band % 2 === 0 ? '#2DD4BF' : '#A855F7');
-          g.addColorStop(0.5, '#38BDF8'); g.addColorStop(1, '#34D399');
-          ctx.fillStyle = g;
-          ctx.beginPath(); ctx.moveTo(0, H * (0.2 + band * 0.08));
-          for (let x = 0; x <= W; x += 40) {
-            ctx.lineTo(x, H * (0.18 + band * 0.08) + Math.sin(x * 0.012 + time * (0.8 + band * 0.3) + band) * 32);
-          }
-          ctx.lineTo(W, H * (0.36 + band * 0.08)); ctx.lineTo(0, H * (0.36 + band * 0.08));
-          ctx.closePath(); ctx.fill();
-        }
-        ctx.restore();
-      }
-      if (sunAmt > 0.02) {
-        const sx = W * 0.24 - px * 0.5, sy = H * 0.22 - py * 0.5;
-        const grad = ctx.createRadialGradient(sx, sy, 8, sx, sy, 180);
-        grad.addColorStop(0, `rgba(255, 252, 220, ${0.65 * sunAmt})`);
-        grad.addColorStop(0.35, `rgba(255, 224, 130, ${0.28 * sunAmt})`);
-        grad.addColorStop(1, 'rgba(255, 224, 130, 0)');
-        ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(sx, sy, 180, 0, Math.PI * 2); ctx.fill();
-      }
-      if (nightAmt > 0.05) {
-        for (const s of stars) {
-          const tw = 0.4 + 0.6 * Math.sin(time * s.speed + s.phase);
-          ctx.fillStyle = `rgba(255, 255, 255, ${nightAmt * tw * 0.9})`;
-          ctx.beginPath(); ctx.arc(s.x * W - px * s.depth, s.y * H - py * s.depth, s.r, 0, Math.PI * 2); ctx.fill();
-        }
-        if (shootingStar) {
+        if (skyKey === 'aurora') {
           ctx.save();
-          const sg = ctx.createLinearGradient(shootingStar.x, shootingStar.y, shootingStar.x - shootingStar.vx * 0.14, shootingStar.y - shootingStar.vy * 0.14);
-          sg.addColorStop(0, `rgba(255, 255, 255, ${shootingStar.alpha * nightAmt})`);
-          sg.addColorStop(1, 'rgba(255, 255, 255, 0)');
-          ctx.strokeStyle = sg; ctx.lineWidth = 2.2;
-          ctx.beginPath(); ctx.moveTo(shootingStar.x, shootingStar.y);
-          ctx.lineTo(shootingStar.x - shootingStar.vx * 0.14, shootingStar.y - shootingStar.vy * 0.14);
-          ctx.stroke(); ctx.restore();
+          for (let i = 0; i < 3; i++) {
+            const ag = ctx.createLinearGradient(0, H * 0.12, W, H * 0.42);
+            ag.addColorStop(0, 'rgba(46, 213, 115, 0)');
+            ag.addColorStop(0.5, i % 2 === 0 ? 'rgba(46, 213, 115, 0.22)' : 'rgba(123, 97, 255, 0.20)');
+            ag.addColorStop(1, 'rgba(46, 213, 115, 0)');
+            ctx.fillStyle = ag;
+            ctx.beginPath();
+            ctx.moveTo(0, H * (0.18 + i * 0.06));
+            ctx.bezierCurveTo(
+              W * 0.35, H * (0.08 + Math.sin(t * 0.6 + i) * 0.06),
+              W * 0.65, H * (0.28 + Math.cos(t * 0.5 + i) * 0.06),
+              W, H * (0.16 + i * 0.05)
+            );
+            ctx.lineTo(W, H * 0.45);
+            ctx.lineTo(0, H * 0.45);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.restore();
         }
-        const mx = W * 0.2 - px * 0.4, my = H * 0.19 - py * 0.4;
-        ctx.save(); ctx.globalAlpha = nightAmt * 0.95;
-        const mGlow = ctx.createRadialGradient(mx, my, 8, mx, my, 80);
-        mGlow.addColorStop(0, 'rgba(220, 238, 255, 0.38)');
-        mGlow.addColorStop(1, 'rgba(220, 238, 255, 0)');
-        ctx.fillStyle = mGlow; ctx.beginPath(); ctx.arc(mx, my, 80, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#F8FAFC'; ctx.beginPath(); ctx.arc(mx, my, 21, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = rgb(curTop); ctx.beginPath(); ctx.arc(mx + 8.5, my - 5, 18, 0, Math.PI * 2); ctx.fill();
-        ctx.restore();
-      }
-      if (sunAmt > 0.12) {
-        ctx.save(); ctx.globalAlpha = sunAmt * 0.24; ctx.fillStyle = '#FFFFFF';
-        for (const c of clouds) {
-          const cx = ((c.x * W) % (W + 200)) - 100 - px * 0.6, cy = c.y * H - py * 0.4, r = 25 * c.scale;
-          ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
-          ctx.arc(cx + r * 0.9, cy - r * 0.25, r * 0.82, 0, Math.PI * 2);
-          ctx.arc(cx + r * 1.75, cy, r * 0.72, 0, Math.PI * 2); ctx.fill();
-        }
-        ctx.restore();
-      }
-      if (cfg.showSkyline) {
-        ctx.save(); ctx.fillStyle = rgb(curHill);
-        ctx.beginPath(); ctx.moveTo(0, H); ctx.lineTo(0, H * 0.84);
-        ctx.quadraticCurveTo(W * 0.28, H * 0.76, W * 0.56, H * 0.83);
-        ctx.quadraticCurveTo(W * 0.82, H * 0.89, W, H * 0.8);
-        ctx.lineTo(W, H); ctx.closePath(); ctx.fill(); ctx.restore();
-      }
-    }
 
-    function drawSkyline(nightAmt, time) {
-      if (!cfg.showSkyline) return;
-      ctx.save();
-      const baseColor = rgb(curBldg);
-      for (const b of buildings) {
-        const by = H - b.h;
-        ctx.fillStyle = baseColor; ctx.fillRect(b.x, by, b.w, b.h + 4);
-        if (b.spire > 0) {
-          ctx.fillRect(b.x + b.w * 0.5 - 1.5, by - b.spire, 3, b.spire);
-          if (nightAmt > 0.4) {
-            const blinkBeacon = 0.4 + 0.6 * Math.sin(time * 3 + b.x);
-            ctx.fillStyle = `rgba(244, 63, 94, ${nightAmt * blinkBeacon})`;
-            ctx.beginPath(); ctx.arc(b.x + b.w * 0.5, by - b.spire, 2.2, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = baseColor;
+        if (skyKey === 'night' || skyKey === 'aurora') {
+          for (const s of stars) {
+            const alpha = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * s.speed + s.phase));
+            ctx.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(2)})`;
+            ctx.beginPath();
+            ctx.arc(s.x * W, s.y * H, s.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          const cycle = (t * 0.13) % 1;
+          if (cycle < 0.14) {
+            const sp = cycle / 0.14;
+            const sx = W * (0.86 - sp * 0.58);
+            const sy = H * (0.09 + sp * 0.20);
+            ctx.save();
+            const sg = ctx.createLinearGradient(sx, sy, sx + 55, sy - 20);
+            sg.addColorStop(0, 'rgba(255,255,255,0.9)');
+            sg.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.strokeStyle = sg;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(sx, sy);
+            ctx.lineTo(sx + 55, sy - 20);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          const mx = W * 0.80;
+          const my = H * 0.16;
+          ctx.save();
+          ctx.fillStyle = '#FFF9D6';
+          ctx.shadowColor = 'rgba(255, 249, 214, 0.5)';
+          ctx.shadowBlur = 22;
+          ctx.beginPath();
+          ctx.arc(mx, my, 24, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        } else {
+          const sunX = W * 0.80;
+          const sunY = skyKey === 'sunrise' || skyKey === 'sunset' ? H * 0.24 : H * 0.15;
+          ctx.save();
+          ctx.fillStyle = skyKey === 'pastel' ? 'rgba(255, 245, 210, 0.85)' : 'rgba(255, 236, 153, 0.9)';
+          ctx.shadowColor = 'rgba(255, 230, 128, 0.65)';
+          ctx.shadowBlur = 30;
+          ctx.beginPath();
+          ctx.arc(sunX, sunY, 28, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
+          for (const c of clouds) {
+            const cx = ((c.x + t * c.speed) % 1.3 - 0.15) * W;
+            const cy = c.y * H;
+            const r = 24 * c.scale;
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+            ctx.arc(cx + r * 0.9, cy - r * 0.2, r * 0.85, 0, Math.PI * 2);
+            ctx.arc(cx + r * 1.75, cy + r * 0.05, r * 0.72, 0, Math.PI * 2);
+            ctx.arc(cx - r * 0.75, cy + r * 0.1, r * 0.68, 0, Math.PI * 2);
+            ctx.fill();
           }
         }
-        if (nightAmt > 0.25) {
-          for (const win of b.windows) {
-            const flicker = 0.7 + 0.3 * Math.sin(time * 0.8 + win.phase);
-            ctx.fillStyle = win.warm
-              ? `rgba(253, 224, 71, ${(nightAmt - 0.2) * 0.55 * flicker})`
-              : `rgba(186, 230, 253, ${(nightAmt - 0.2) * 0.4 * flicker})`;
-            ctx.fillRect(b.x + win.rx, by + win.ry, 5, 7);
-          }
-        }
-      }
-      if (nightAmt > 0.45) {
-        for (const f of fireflies) {
-          const fx = f.x + Math.sin(time * f.speed + f.phase) * 18;
-          const fy = f.y + Math.cos(time * f.speed * 0.8 + f.phase) * 12;
-          const glow = 0.35 + 0.65 * Math.sin(time * 2.5 + f.phase);
-          ctx.fillStyle = `rgba(254, 240, 138, ${nightAmt * glow * 0.78})`;
-          ctx.beginPath(); ctx.arc(fx, fy, 2.2, 0, Math.PI * 2); ctx.fill();
-        }
-      }
-      ctx.restore();
-    }
 
-    function drawSkyVisitor(v, time) {
-      if (!v) return;
-      ctx.save(); ctx.translate(v.x, v.y);
-      if (v.kind === 'firefly') {
-        const g = ctx.createRadialGradient(0, 0, 1, 0, 0, 18);
-        g.addColorStop(0, 'rgba(254, 249, 195, 0.98)'); g.addColorStop(0.4, 'rgba(250, 204, 21, 0.5)'); g.addColorStop(1, 'rgba(250, 204, 21, 0)');
-        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 18, 0, Math.PI * 2); ctx.fill();
-      } else if (v.kind === 'plane') {
-        ctx.scale(v.vx >= 0 ? 1 : -1, 1); ctx.rotate(Math.sin(time * 3) * 0.08);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
-        ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(-14, -9); ctx.lineTo(-8, 0); ctx.lineTo(-14, 9); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = 'rgba(148, 163, 184, 0.7)';
-        ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(-8, 0); ctx.lineTo(-12, 5); ctx.closePath(); ctx.fill();
-      } else {
-        const flap = Math.abs(Math.sin(time * 16));
-        ctx.fillStyle = 'rgba(253, 224, 71, 0.92)'; ctx.strokeStyle = '#92400E'; ctx.lineWidth = 1.2;
+        if (cfg.showSkyline) {
+          const isDark = skyKey === 'night' || skyKey === 'aurora' || skyKey === 'sunset';
+          ctx.fillStyle = isDark ? 'rgba(11, 18, 38, 0.88)' : 'rgba(24, 52, 92, 0.38)';
+          const baseH = H * 0.11;
+          const bw = W / skylineBlocks.length;
+          skylineBlocks.forEach((b, idx) => {
+            const x = idx * bw;
+            const h = baseH * (0.65 + b.h * 4.2);
+            ctx.fillRect(x - 1, H - h, bw + 2, h);
+
+            if (isDark) {
+              ctx.fillStyle = 'rgba(255, 224, 130, 0.42)';
+              b.win.forEach((lit, wi) => {
+                if (lit) {
+                  const wx = x + bw * 0.28 + (wi % 2) * (bw * 0.32);
+                  const wy = H - h + 12 + Math.floor(wi / 2) * 14;
+                  if (wy < H - 8) ctx.fillRect(wx, wy, 4, 6);
+                }
+              });
+              ctx.fillStyle = 'rgba(11, 18, 38, 0.88)';
+            }
+          });
+        }
+      }
+
+      function drawPet(t, sleeping) {
+        const pal = getPalette();
+        const cx = orbi.x;
+        const cy = orbi.y;
+        const r = orbi.r;
+        const lx = orbi.lookX * r * 0.16;
+        const ly = orbi.lookY * r * 0.13;
+
+        ctx.save();
+        const shadowY = cy + r * 1.26;
+        const jumpLift = Math.max(0, (H * cfg.posY) - cy);
+        const shadowW = Math.max(16, r * (0.76 - Math.min(0.28, jumpLift * 0.0025)));
+        const shGrad = ctx.createRadialGradient(cx, shadowY, 2, cx, shadowY, shadowW);
+        shGrad.addColorStop(0, 'rgba(0, 0, 0, 0.28)');
+        shGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = shGrad;
         ctx.beginPath();
-        ctx.ellipse(-5 * flap, -3, 7 * flap + 2, 5, -0.3, 0, Math.PI * 2);
-        ctx.ellipse(5 * flap, -3, 7 * flap + 2, 5, 0.3, 0, Math.PI * 2);
-        ctx.fill(); ctx.stroke();
+        ctx.ellipse(cx, shadowY, shadowW, shadowW * 0.24, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        ctx.save();
+        ctx.translate(cx, cy);
+
+        if (orbi.spinTimer > 0) {
+          const p = 1 - (orbi.spinTimer / 0.65);
+          ctx.rotate(p * Math.PI * 2);
+        } else {
+          ctx.rotate(orbi.lookX * 0.08);
+        }
+        ctx.scale(orbi.squashX, orbi.squashY);
+
+        const pet = cfg.petType || 'orbi';
+        drawBackFeatures(pet, pal, r, t);
+
+        const bodyGrad = ctx.createRadialGradient(-r * 0.30, -r * 0.34, r * 0.12, 0, 0, r * 1.05);
+        bodyGrad.addColorStop(0, pal.light);
+        bodyGrad.addColorStop(0.58, pal.main);
+        bodyGrad.addColorStop(1, pal.dark);
+        ctx.fillStyle = bodyGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
+        ctx.lineWidth = Math.max(1.5, r * 0.025);
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.985, -Math.PI * 0.85, -Math.PI * 0.15);
+        ctx.stroke();
+
+        drawFaceMarkings(pet, pal, r, lx, ly);
+
+        const cheekAlpha = (orbi.mood === 'love' || cfg.gender === 'female') ? 0.58 : 0.34;
+        ctx.fillStyle = pal.cheek;
+        ctx.globalAlpha = cheekAlpha;
+        ctx.beginPath();
+        ctx.ellipse(-r * 0.44 + lx, r * 0.16 + ly, r * 0.15, r * 0.09, 0, 0, Math.PI * 2);
+        ctx.ellipse(r * 0.44 + lx, r * 0.16 + ly, r * 0.15, r * 0.09, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+
+        drawEyesAndBrows(pet, r, lx, ly, sleeping);
+        drawMouthAndSnout(pet, pal, r, lx, ly, sleeping);
+
+        const activeAcc = resolveAccessory(sleeping);
+        drawAccessory(activeAcc, r, lx, ly, t);
+
+        ctx.restore();
       }
-      ctx.restore();
-    }
 
-    // =========================================================================
-    // 12 CHARACTER ANATOMY LAYERS (Ears, Wings, Snouts, Masks, Antennae!)
-    // =========================================================================
-    function drawPetBackParts(pet, skin, r, yaw, time, isSleeping) {
-      const sway = Math.sin(time * 3.4) * 0.06;
-      const earShiftX = -yaw * r * 0.14;
-
-      if (pet === 'dog') {
-        // Adorable floppy puppy ears!
-        [-1, 1].forEach((side) => {
-          ctx.save();
-          ctx.translate(side * r * 0.86 + earShiftX, -r * 0.34);
-          ctx.rotate(side * (0.28 + sway));
-          ctx.fillStyle = skin.ear;
-          ctx.strokeStyle = 'rgba(0,0,0,0.22)';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.ellipse(0, r * 0.34, r * 0.25, r * 0.44, 0, 0, Math.PI * 2);
-          ctx.fill(); ctx.stroke();
-          ctx.restore();
-        });
-      } else if (pet === 'cat' || pet === 'fox') {
-        // Pointy cat / fox ears!
-        const tall = pet === 'fox' ? 1.48 : 1.32;
-        [-1, 1].forEach((side) => {
-          ctx.save();
-          ctx.translate(earShiftX, 0);
-          ctx.fillStyle = skin.ear;
-          ctx.strokeStyle = 'rgba(0,0,0,0.2)';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.moveTo(side * r * 0.26, -r * 0.78);
-          ctx.lineTo(side * r * 0.82, -r * tall);
-          ctx.lineTo(side * r * 0.86, -r * 0.34);
-          ctx.closePath();
-          ctx.fill(); ctx.stroke();
-
-          ctx.fillStyle = skin.earIn;
-          ctx.beginPath();
-          ctx.moveTo(side * r * 0.38, -r * 0.74);
-          ctx.lineTo(side * r * 0.74, -r * (tall - 0.16));
-          ctx.lineTo(side * r * 0.76, -r * 0.44);
-          ctx.closePath();
-          ctx.fill();
-          ctx.restore();
-        });
-      } else if (pet === 'bunny') {
-        // Tall bouncy bunny ears!
-        [-1, 1].forEach((side) => {
-          ctx.save();
-          ctx.translate(side * r * 0.42 + earShiftX, -r * 0.82);
-          ctx.rotate(side * (0.14 + sway * 1.4));
-          ctx.fillStyle = skin.c1;
-          ctx.strokeStyle = 'rgba(0,0,0,0.16)';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.ellipse(0, -r * 0.44, r * 0.2, r * 0.56, 0, 0, Math.PI * 2);
-          ctx.fill(); ctx.stroke();
-          ctx.fillStyle = skin.earIn;
-          ctx.beginPath();
-          ctx.ellipse(0, -r * 0.42, r * 0.11, r * 0.38, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-        });
-      } else if (pet === 'panda' || pet === 'bear') {
-        // Round teddy / panda ears!
-        [-1, 1].forEach((side) => {
-          ctx.save();
-          ctx.translate(side * r * 0.68 + earShiftX, -r * 0.72);
-          ctx.fillStyle = skin.ear;
-          ctx.beginPath(); ctx.arc(0, 0, r * 0.3, 0, Math.PI * 2); ctx.fill();
-          if (pet === 'bear') {
-            ctx.fillStyle = skin.earIn;
-            ctx.beginPath(); ctx.arc(0, 0, r * 0.16, 0, Math.PI * 2); ctx.fill();
-          }
-          ctx.restore();
-        });
-      } else if (pet === 'frog') {
-        // Cute raised frog crown bumps!
-        [-1, 1].forEach((side) => {
-          ctx.save();
-          ctx.translate(side * r * 0.44 + earShiftX * 0.5, -r * 0.82);
-          ctx.fillStyle = skin.c1;
-          ctx.beginPath(); ctx.arc(0, 0, r * 0.26, 0, Math.PI * 2); ctx.fill();
-          ctx.restore();
-        });
-      } else if (pet === 'bird' || pet === 'penguin' || pet === 'owl') {
-        // Cute flapping side wings / flippers!
-        const flap = isSleeping ? 0 : Math.sin(time * (pet === 'bird' ? 8 : 3.5)) * 0.16;
-        [-1, 1].forEach((side) => {
-          ctx.save();
-          ctx.translate(side * r * 0.94, r * 0.12);
-          ctx.rotate(side * (-0.32 + flap));
-          ctx.fillStyle = skin.ear;
-          ctx.strokeStyle = 'rgba(0,0,0,0.18)';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.ellipse(0, r * 0.14, r * 0.18, r * 0.36, 0, 0, Math.PI * 2);
-          ctx.fill(); ctx.stroke();
-          ctx.restore();
-        });
-        if (pet === 'bird') {
-          // Cute feather tuft on top!
-          ctx.save();
-          ctx.translate(earShiftX * 0.5, -r * 0.96);
-          ctx.fillStyle = skin.c1;
-          ctx.beginPath();
-          ctx.ellipse(-6, -8, 8, 16, -0.35, 0, Math.PI * 2);
-          ctx.ellipse(7, -10, 8, 18, 0.28, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-        } else if (pet === 'owl') {
-          // Owl feathered ear tufts
+      function drawBackFeatures(pet, pal, r, t) {
+        const wiggle = Math.sin(t * 3.5) * 0.06;
+        if (pet === 'cat' || pet === 'fox') {
           [-1, 1].forEach((side) => {
             ctx.save();
-            ctx.translate(earShiftX * 0.6, 0);
-            ctx.fillStyle = skin.ear;
+            ctx.translate(side * r * 0.56, -r * 0.68);
+            ctx.rotate(side * (0.28 + wiggle));
+            ctx.fillStyle = pal.dark;
             ctx.beginPath();
-            ctx.moveTo(side * r * 0.4, -r * 0.82);
-            ctx.lineTo(side * r * 0.92, -r * 1.15);
-            ctx.lineTo(side * r * 0.78, -r * 0.56);
+            ctx.moveTo(-r * 0.26, r * 0.25);
+            ctx.lineTo(0, -r * 0.42);
+            ctx.lineTo(r * 0.26, r * 0.25);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = pet === 'fox' ? '#FFF5EB' : '#FF9EB5';
+            ctx.beginPath();
+            ctx.moveTo(-r * 0.14, r * 0.16);
+            ctx.lineTo(0, -r * 0.24);
+            ctx.lineTo(r * 0.14, r * 0.16);
             ctx.closePath();
             ctx.fill();
             ctx.restore();
           });
-        }
-      } else if (pet === 'alien') {
-        // Springy glowing antenna!
-        const bobX = Math.sin(time * 4.8) * r * 0.09 + earShiftX * 0.6;
-        ctx.save();
-        ctx.strokeStyle = skin.c2;
-        ctx.lineWidth = Math.max(4, r * 0.055);
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(0, -r * 0.92);
-        ctx.quadraticCurveTo(bobX * 0.5, -r * 1.24, bobX, -r * 1.38);
-        ctx.stroke();
-
-        const glow = ctx.createRadialGradient(bobX, -r * 1.4, 2, bobX, -r * 1.4, r * 0.24);
-        glow.addColorStop(0, '#FEF08A');
-        glow.addColorStop(0.5, 'rgba(74, 222, 128, 0.65)');
-        glow.addColorStop(1, 'rgba(74, 222, 128, 0)');
-        ctx.fillStyle = glow;
-        ctx.beginPath(); ctx.arc(bobX, -r * 1.4, r * 0.24, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#FEF9C3';
-        ctx.beginPath(); ctx.arc(bobX, -r * 1.4, r * 0.1, 0, Math.PI * 2); ctx.fill();
-        ctx.restore();
-      }
-    }
-
-    function drawPetFaceMarkings(pet, skin, r, yaw, pitch) {
-      if (pet === 'panda') {
-        // Signature Panda charcoal eye patches
-        [-1, 1].forEach((side) => {
-          const ep = projectSphere(side * 0.34, -0.04, yaw, pitch, r);
-          ctx.save();
-          ctx.translate(ep.x, ep.y);
-          ctx.scale(ep.scaleX, ep.scaleY);
-          ctx.rotate(side * 0.25);
-          ctx.fillStyle = '#1E293B';
-          ctx.beginPath();
-          ctx.ellipse(0, 0, r * 0.29, r * 0.24, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-        });
-      } else if (pet === 'penguin') {
-        // Crisp white heart-shaped penguin face & belly mask
-        const mp = projectSphere(0, 0.16, yaw, pitch, r);
-        ctx.save();
-        ctx.translate(mp.x, mp.y);
-        ctx.scale(mp.scaleX, mp.scaleY);
-        ctx.fillStyle = '#F8FAFC';
-        ctx.beginPath();
-        ctx.ellipse(-r * 0.24, -r * 0.2, r * 0.34, r * 0.36, 0, 0, Math.PI * 2);
-        ctx.ellipse(r * 0.24, -r * 0.2, r * 0.34, r * 0.36, 0, 0, Math.PI * 2);
-        ctx.ellipse(0, r * 0.14, r * 0.54, r * 0.44, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      } else if (pet === 'owl') {
-        // Soft cream owl feathered facial discs
-        [-1, 1].forEach((side) => {
-          const ep = projectSphere(side * 0.33, -0.06, yaw, pitch, r);
-          ctx.save();
-          ctx.translate(ep.x, ep.y);
-          ctx.scale(ep.scaleX, ep.scaleY);
-          ctx.fillStyle = 'rgba(255, 251, 235, 0.72)';
-          ctx.beginPath(); ctx.arc(0, 0, r * 0.29, 0, Math.PI * 2); ctx.fill();
-          ctx.restore();
-        });
-      } else if (pet === 'dog' || pet === 'bear' || pet === 'fox') {
-        // Soft cream muzzle oval
-        const mp = projectSphere(0, 0.22, yaw, pitch, r);
-        ctx.save();
-        ctx.translate(mp.x, mp.y);
-        ctx.scale(mp.scaleX, mp.scaleY);
-        ctx.fillStyle = pet === 'fox' ? 'rgba(255, 247, 237, 0.92)' : 'rgba(255, 248, 235, 0.78)';
-        ctx.beginPath();
-        ctx.ellipse(0, 0, r * (pet === 'fox' ? 0.36 : 0.29), r * 0.22, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
-    }
-
-    function drawPetNoseAndWhiskers(pet, r, yaw, pitch) {
-      if (pet === 'orbi' || pet === 'alien' || pet === 'frog') return;
-
-      const np = projectSphere(0, 0.14, yaw, pitch, r);
-      ctx.save();
-      ctx.translate(np.x, np.y);
-      ctx.scale(np.scaleX, np.scaleY);
-
-      if (pet === 'bird' || pet === 'penguin' || pet === 'owl') {
-        // Cute 3D orange/yellow beak!
-        ctx.fillStyle = pet === 'owl' ? '#FBBF24' : '#F97316';
-        ctx.strokeStyle = '#9A3412';
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.moveTo(0, -r * 0.06);
-        ctx.lineTo(r * 0.12, r * 0.04);
-        ctx.lineTo(0, r * 0.13);
-        ctx.lineTo(-r * 0.12, r * 0.04);
-        ctx.closePath();
-        ctx.fill(); ctx.stroke();
-      } else if (pet === 'cat' || pet === 'bunny') {
-        // Cute pink button triangle nose
-        ctx.fillStyle = '#FB7185';
-        ctx.beginPath();
-        ctx.moveTo(-r * 0.065, -r * 0.02);
-        ctx.lineTo(r * 0.065, -r * 0.02);
-        ctx.lineTo(0, r * 0.05);
-        ctx.closePath();
-        ctx.fill();
-      } else {
-        // Glossy dark puppy/panda/bear/fox nose
-        ctx.fillStyle = '#1E1B18';
-        ctx.beginPath();
-        ctx.ellipse(0, 0, r * 0.095, r * 0.068, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(255,255,255,0.45)';
-        ctx.beginPath();
-        ctx.ellipse(-r * 0.028, -r * 0.02, r * 0.028, r * 0.015, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-
-      // Cute Whiskers for Cat, Fox & Bunny
-      if (pet === 'cat' || pet === 'fox' || pet === 'bunny') {
-        [-1, 1].forEach((side) => {
-          const wp = projectSphere(side * 0.55, 0.18, yaw, pitch, r);
-          ctx.save();
-          ctx.translate(wp.x, wp.y);
-          ctx.scale(wp.scaleX, wp.scaleY);
-          ctx.strokeStyle = 'rgba(43, 25, 4, 0.52)';
-          ctx.lineWidth = 2;
-          ctx.lineCap = 'round';
-          for (let w = -1; w <= 1; w++) {
+        } else if (pet === 'bunny') {
+          [-1, 1].forEach((side) => {
+            ctx.save();
+            ctx.translate(side * r * 0.34, -r * 0.85);
+            ctx.rotate(side * (0.12 + wiggle));
+            ctx.fillStyle = pal.main;
             ctx.beginPath();
-            ctx.moveTo(0, w * 5);
-            ctx.lineTo(side * r * 0.22, w * 9 - 2);
+            ctx.ellipse(0, -r * 0.36, r * 0.17, r * 0.48, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#FFACC7';
+            ctx.beginPath();
+            ctx.ellipse(0, -r * 0.35, r * 0.09, r * 0.34, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          });
+        } else if (pet === 'bear' || pet === 'panda') {
+          [-1, 1].forEach((side) => {
+            ctx.fillStyle = pet === 'panda' ? '#1E2430' : pal.dark;
+            ctx.beginPath();
+            ctx.arc(side * r * 0.66, -r * 0.68, r * 0.28, 0, Math.PI * 2);
+            ctx.fill();
+            if (pet === 'bear') {
+              ctx.fillStyle = pal.belly;
+              ctx.beginPath();
+              ctx.arc(side * r * 0.66, -r * 0.68, r * 0.15, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          });
+        } else if (pet === 'dog') {
+          [-1, 1].forEach((side) => {
+            ctx.save();
+            ctx.translate(side * r * 0.82, -r * 0.22);
+            ctx.rotate(side * (0.25 + wiggle));
+            ctx.fillStyle = pal.dark;
+            ctx.beginPath();
+            ctx.ellipse(0, r * 0.24, r * 0.22, r * 0.44, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          });
+        } else if (pet === 'frog') {
+          [-1, 1].forEach((side) => {
+            ctx.fillStyle = pal.main;
+            ctx.beginPath();
+            ctx.arc(side * r * 0.42, -r * 0.84, r * 0.27, 0, Math.PI * 2);
+            ctx.fill();
+          });
+        } else if (pet === 'bird' || pet === 'penguin') {
+          [-1, 1].forEach((side) => {
+            ctx.save();
+            ctx.translate(side * r * 0.94, r * 0.10);
+            ctx.rotate(side * (0.35 + Math.sin(t * 5) * 0.12));
+            ctx.fillStyle = pal.dark;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, r * 0.16, r * 0.34, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          });
+          if (pet === 'bird') {
+            ctx.fillStyle = pal.dark;
+            ctx.beginPath();
+            ctx.ellipse(0, -r * 1.02, r * 0.10, r * 0.20, -0.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (pet === 'owl') {
+          [-1, 1].forEach((side) => {
+            ctx.fillStyle = pal.dark;
+            ctx.beginPath();
+            ctx.moveTo(side * r * 0.45, -r * 0.78);
+            ctx.lineTo(side * r * 0.72, -r * 1.04);
+            ctx.lineTo(side * r * 0.76, -r * 0.65);
+            ctx.closePath();
+            ctx.fill();
+          });
+        } else if (pet === 'alien') {
+          [-1, 1].forEach((side) => {
+            const tipX = side * r * 0.42 + Math.sin(t * 4 + side) * 4;
+            const tipY = -r * 1.24;
+            ctx.strokeStyle = pal.dark;
+            ctx.lineWidth = Math.max(3, r * 0.045);
+            ctx.beginPath();
+            ctx.moveTo(side * r * 0.26, -r * 0.88);
+            ctx.lineTo(tipX, tipY);
+            ctx.stroke();
+            ctx.fillStyle = '#FFE066';
+            ctx.beginPath();
+            ctx.arc(tipX, tipY, r * 0.11, 0, Math.PI * 2);
+            ctx.fill();
+          });
+        }
+      }
+
+      function drawFaceMarkings(pet, pal, r, lx, ly) {
+        if (pet === 'panda') {
+          ctx.fillStyle = '#1E2430';
+          [-1, 1].forEach((side) => {
+            ctx.save();
+            ctx.translate(side * r * 0.34 + lx, -r * 0.05 + ly);
+            ctx.rotate(side * -0.25);
+            ctx.beginPath();
+            ctx.ellipse(0, 0, r * 0.23, r * 0.18, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          });
+        } else if (pet === 'penguin' || pet === 'owl') {
+          ctx.fillStyle = pal.belly;
+          [-1, 1].forEach((side) => {
+            ctx.beginPath();
+            ctx.arc(side * r * 0.28 + lx, -r * 0.02 + ly, r * 0.32, 0, Math.PI * 2);
+            ctx.fill();
+          });
+          ctx.beginPath();
+          ctx.ellipse(lx, r * 0.28 + ly, r * 0.46, r * 0.36, 0, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (pet === 'bear' || pet === 'dog' || pet === 'fox') {
+          ctx.fillStyle = pal.belly;
+          ctx.beginPath();
+          ctx.ellipse(lx, r * 0.24 + ly, r * 0.34, r * 0.26, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      function drawEyesAndBrows(pet, r, lx, ly, sleeping) {
+        const eyeSpacing = r * 0.33;
+        const eyeY = (pet === 'frog' ? -r * 0.78 : -r * 0.06) + ly;
+        const eyeR = r * (cfg.vibe === 'cute' ? 0.17 : cfg.vibe === 'mature' ? 0.14 : 0.16);
+
+        [-1, 1].forEach((side) => {
+          const ex = side * eyeSpacing + lx;
+
+          ctx.strokeStyle = '#2A1E17';
+          ctx.lineCap = 'round';
+          ctx.lineWidth = Math.max(2.5, r * (cfg.gender === 'male' ? 0.048 : 0.032));
+          const browY = eyeY - eyeR * 1.38;
+          ctx.beginPath();
+          if (cfg.vibe === 'mature') {
+            ctx.moveTo(ex - r * 0.12, browY);
+            ctx.lineTo(ex + r * 0.12, browY);
+          } else {
+            ctx.moveTo(ex - r * 0.11, browY + 2);
+            ctx.quadraticCurveTo(ex, browY - 4, ex + r * 0.11, browY + 2);
+          }
+          ctx.stroke();
+
+          if (sleeping || orbi.isBlinking) {
+            ctx.strokeStyle = '#1E1B18';
+            ctx.lineWidth = Math.max(3, r * 0.04);
+            ctx.beginPath();
+            ctx.arc(ex, eyeY, eyeR * 0.72, 0.15 * Math.PI, 0.85 * Math.PI);
+            ctx.stroke();
+            return;
+          }
+
+          if (orbi.mood === 'happy' || (orbi.mood === 'wink' && side === 1)) {
+            ctx.strokeStyle = '#1E1B18';
+            ctx.lineWidth = Math.max(3.2, r * 0.045);
+            ctx.beginPath();
+            ctx.arc(ex, eyeY + eyeR * 0.25, eyeR * 0.75, 1.15 * Math.PI, 1.85 * Math.PI);
+            ctx.stroke();
+            return;
+          }
+
+          if (orbi.mood === 'love') {
+            drawHeart(ex, eyeY, eyeR * 0.95, '#FF3B6B');
+            return;
+          }
+
+          ctx.fillStyle = '#FFFFFF';
+          ctx.beginPath();
+          ctx.arc(ex, eyeY, eyeR, 0, Math.PI * 2);
+          ctx.fill();
+
+          const pupilShiftX = orbi.lookX * eyeR * 0.32 + (cfg.vibe === 'funny' ? side * 2.5 : 0);
+          const pupilShiftY = orbi.lookY * eyeR * 0.32;
+          ctx.fillStyle = '#181A20';
+          ctx.beginPath();
+          ctx.arc(ex + pupilShiftX, eyeY + pupilShiftY, eyeR * 0.64, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = '#FFFFFF';
+          ctx.beginPath();
+          ctx.arc(ex + pupilShiftX - eyeR * 0.22, eyeY + pupilShiftY - eyeR * 0.24, eyeR * 0.24, 0, Math.PI * 2);
+          ctx.arc(ex + pupilShiftX + eyeR * 0.20, eyeY + pupilShiftY + eyeR * 0.18, eyeR * 0.11, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (cfg.vibe === 'mature') {
+            ctx.fillStyle = getPalette().main;
+            ctx.beginPath();
+            ctx.rect(ex - eyeR * 1.05, eyeY - eyeR * 1.05, eyeR * 2.1, eyeR * 0.65);
+            ctx.fill();
+          }
+          if (cfg.gender === 'female') {
+            ctx.strokeStyle = '#1E1B18';
+            ctx.lineWidth = Math.max(2, r * 0.026);
+            ctx.beginPath();
+            ctx.moveTo(ex + side * eyeR * 0.85, eyeY - eyeR * 0.35);
+            ctx.lineTo(ex + side * eyeR * 1.25, eyeY - eyeR * 0.62);
             ctx.stroke();
           }
-          ctx.restore();
         });
       }
-    }
 
-    // =========================================================================
-    // ACCESSORIES (Ribbon, Flower, Cap, Crown/Tiara, Headphones, Shades, Chai)
-    // =========================================================================
-    function drawRibbon(r, yaw, pitch) {
-      const rp = projectSphere(0.42, -0.78, yaw * 0.72, pitch * 0.72, r);
-      ctx.save();
-      ctx.translate(rp.x, rp.y);
-      ctx.scale(rp.scaleX, rp.scaleY);
-      ctx.rotate(0.32 + yaw * 0.2);
-      const s = r * 0.24;
-      ctx.fillStyle = '#F43F5E';
-      ctx.strokeStyle = '#9F1239';
-      ctx.lineWidth = 2;
-      // Left & Right Bow Loops
-      ctx.beginPath();
-      ctx.moveTo(0, 0); ctx.bezierCurveTo(-s * 1.4, -s * 0.9, -s * 1.4, s * 0.9, 0, 0);
-      ctx.moveTo(0, 0); ctx.bezierCurveTo(s * 1.4, -s * 0.9, s * 1.4, s * 0.9, 0, 0);
-      ctx.fill(); ctx.stroke();
-      // Center Knot
-      ctx.fillStyle = '#FB7185';
-      ctx.beginPath(); ctx.arc(0, 0, s * 0.34, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.restore();
-    }
+      function drawMouthAndSnout(pet, pal, r, lx, ly, sleeping) {
+        const mx = lx;
+        const my = r * 0.22 + ly;
 
-    function drawFlower(r, yaw, pitch) {
-      const fp = projectSphere(-0.46, -0.74, yaw * 0.72, pitch * 0.72, r);
-      ctx.save();
-      ctx.translate(fp.x, fp.y);
-      ctx.scale(fp.scaleX, fp.scaleY);
-      const s = r * 0.14;
-      ctx.fillStyle = '#F9A8D4';
-      ctx.strokeStyle = '#BE185D';
-      ctx.lineWidth = 1.6;
-      for (let i = 0; i < 5; i++) {
-        const a = (i / 5) * Math.PI * 2;
-        ctx.beginPath();
-        ctx.arc(Math.cos(a) * s, Math.sin(a) * s, s * 0.78, 0, Math.PI * 2);
-        ctx.fill(); ctx.stroke();
-      }
-      ctx.fillStyle = '#FDE047';
-      ctx.beginPath(); ctx.arc(0, 0, s * 0.65, 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
-    }
-
-    function drawCap(r, yaw, pitch) {
-      const cp = projectSphere(0, -0.76, yaw * 0.7, pitch * 0.7, r);
-      ctx.save();
-      ctx.translate(cp.x, cp.y);
-      ctx.scale(cp.scaleX, cp.scaleY);
-      ctx.rotate(-0.08 + yaw * 0.22);
-      // Crown dome of baseball cap
-      const g = ctx.createLinearGradient(-r * 0.6, -r * 0.3, r * 0.6, r * 0.1);
-      g.addColorStop(0, '#3B82F6'); g.addColorStop(1, '#1E3A8A');
-      ctx.fillStyle = g;
-      ctx.strokeStyle = '#172554';
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.arc(0, r * 0.08, r * 0.62, Math.PI, 0);
-      ctx.closePath();
-      ctx.fill(); ctx.stroke();
-      // Visor Brim
-      ctx.fillStyle = '#1D4ED8';
-      ctx.beginPath();
-      ctx.ellipse(r * 0.22, r * 0.08, r * 0.64, r * 0.15, 0.05, 0, Math.PI * 2);
-      ctx.fill(); ctx.stroke();
-      // Top Button
-      ctx.fillStyle = '#FACC15';
-      ctx.beginPath(); ctx.arc(0, -r * 0.54, r * 0.07, 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
-    }
-
-    function drawCrown(r, yaw, pitch) {
-      const cp = projectSphere(0, -0.92, yaw * 0.7, pitch * 0.7, r);
-      ctx.save();
-      ctx.translate(cp.x, cp.y);
-      ctx.scale(cp.scaleX, cp.scaleY);
-      ctx.rotate(yaw * 0.25);
-      const cw = r * 0.42, ch = r * 0.28;
-      ctx.fillStyle = cfg.gender === 'female' ? '#FDE047' : '#FACC15';
-      ctx.strokeStyle = '#92400E'; ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.moveTo(-cw, ch * 0.3); ctx.lineTo(-cw * 1.05, -ch * 0.65); ctx.lineTo(-cw * 0.42, -ch * 0.15);
-      ctx.lineTo(0, -ch * 0.95); ctx.lineTo(cw * 0.42, -ch * 0.15); ctx.lineTo(cw * 1.05, -ch * 0.65);
-      ctx.lineTo(cw, ch * 0.3); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = cfg.gender === 'female' ? '#F43F5E' : '#E11D48';
-      ctx.beginPath(); ctx.arc(0, -ch * 0.1, 4.5, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = cfg.gender === 'female' ? '#F9A8D4' : '#38BDF8';
-      ctx.beginPath(); ctx.arc(-cw * 0.55, 0, 3.2, 0, Math.PI * 2); ctx.arc(cw * 0.55, 0, 3.2, 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
-    }
-
-    function drawHeadphones(r, yaw, pitch, time) {
-      const bob = Math.sin(time * 8.5) * 2;
-      const accent = cfg.gender === 'female' ? '#F472B6' : '#38BDF8';
-      const bodyC = cfg.gender === 'female' ? '#831843' : '#0F172A';
-      ctx.save();
-      ctx.strokeStyle = bodyC; ctx.lineWidth = Math.max(6, r * 0.09); ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.arc(yaw * r * 0.12, -r * 0.05 + bob, r * 1.03, Math.PI * 1.06, Math.PI * 1.94); ctx.stroke();
-      ctx.strokeStyle = accent; ctx.lineWidth = Math.max(2.5, r * 0.032);
-      ctx.beginPath(); ctx.arc(yaw * r * 0.12, -r * 0.05 + bob, r * 1.03, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
-      [-1, 1].forEach((side) => {
-        ctx.save();
-        ctx.translate(side * r * 1.01 + yaw * r * 0.14, r * 0.04 + bob);
-        ctx.rotate(side * -0.08);
-        ctx.fillStyle = bodyC; ctx.strokeStyle = accent; ctx.lineWidth = 2.2;
-        roundRectPath(ctx, -r * 0.12, -r * 0.26, r * 0.24, r * 0.52, 12);
-        ctx.fill(); ctx.stroke();
-        ctx.restore();
-      });
-      ctx.restore();
-    }
-
-    function drawSunglasses(r, yaw, pitch, prog, time) {
-      if (prog <= 0.02) return;
-      const slideY = (1 - prog) * -r * 0.85;
-      const gp = projectSphere(0, -0.06, yaw, pitch, r);
-      const frameColor = cfg.gender === 'female' ? '#BE185D' : '#334155';
-      const lensColor = cfg.gender === 'female' ? '#3B0764' : '#09090B';
-      ctx.save();
-      ctx.translate(gp.x, gp.y + slideY); ctx.scale(gp.scaleX, gp.scaleY);
-      ctx.globalAlpha = Math.min(1, prog * 1.6);
-      const lensW = r * 0.36, lensH = r * 0.25, gap = r * 0.09;
-      ctx.strokeStyle = frameColor; ctx.lineWidth = Math.max(4, r * 0.05);
-      ctx.beginPath(); ctx.moveTo(-gap, -lensH * 0.2); ctx.lineTo(gap, -lensH * 0.2); ctx.stroke();
-      [-1, 1].forEach((side) => {
-        const lx = side === -1 ? -gap - lensW : gap;
-        ctx.fillStyle = lensColor; ctx.strokeStyle = frameColor; ctx.lineWidth = 2.2;
-        roundRectPath(ctx, lx, -lensH * 0.52, lensW, lensH, [6, 6, 14, 14]);
-        ctx.fill(); ctx.stroke();
-        const glintPos = ((time * 1.4) % 2.4) - 0.5;
-        ctx.save(); roundRectPath(ctx, lx, -lensH * 0.52, lensW, lensH, [6, 6, 14, 14]); ctx.clip();
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.36)';
-        ctx.beginPath();
-        ctx.moveTo(lx + lensW * glintPos, -lensH);
-        ctx.lineTo(lx + lensW * (glintPos + 0.24), -lensH);
-        ctx.lineTo(lx + lensW * (glintPos - 0.1), lensH);
-        ctx.lineTo(lx + lensW * (glintPos - 0.34), lensH);
-        ctx.closePath(); ctx.fill(); ctx.restore();
-      });
-      ctx.restore();
-    }
-
-    function drawPeekHands(r, yaw, pitch, prog, handColor) {
-      if (prog <= 0.02) return;
-      [-1, 1].forEach((side) => {
-        const ep = projectSphere(side * 0.33, -0.05, yaw, pitch, r);
-        ctx.save();
-        ctx.translate(ep.x + side * (1 - prog) * r * 0.32, ep.y + (1 - prog) * r * 0.65);
-        ctx.scale(ep.scaleX, ep.scaleY); ctx.rotate(side * -0.18);
-        const hr = r * 0.25;
-        ctx.fillStyle = handColor; ctx.strokeStyle = 'rgba(0,0,0,0.28)'; ctx.lineWidth = 2.4;
-        ctx.beginPath(); ctx.ellipse(0, 0, hr * 1.05, hr * 0.92, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(-hr * 0.45, -hr * 0.72, hr * 0.24, Math.PI, 0);
-        ctx.arc(0, -hr * 0.82, hr * 0.25, Math.PI, 0);
-        ctx.arc(hr * 0.45, -hr * 0.72, hr * 0.24, Math.PI, 0);
-        ctx.fill(); ctx.stroke(); ctx.restore();
-      });
-    }
-
-    function drawProp(item, r, yaw, pitch, time, sipProg, handColor) {
-      if (item === 'none' || item === 'headphones') return;
-      const p = projectSphere(0, 0.48, yaw * 0.75, pitch * 0.75, r);
-      ctx.save();
-      ctx.translate(p.x, p.y + Math.sin(time * 3.2) * 2.5 - sipProg * r * 0.25);
-      ctx.scale(p.scaleX, p.scaleY); ctx.rotate(sipProg * 0.26);
-
-      if (item === 'chai') {
-        ctx.fillStyle = '#C2613A'; ctx.strokeStyle = '#6E3219'; ctx.lineWidth = 2.2;
-        ctx.beginPath(); ctx.moveTo(-19, -18); ctx.lineTo(19, -18); ctx.lineTo(14, 21);
-        ctx.quadraticCurveTo(0, 25, -14, 21); ctx.closePath(); ctx.fill(); ctx.stroke();
-        ctx.strokeStyle = 'rgba(110, 50, 25, 0.45)'; ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.moveTo(-16, -5); ctx.lineTo(16, -5); ctx.moveTo(-15, 4); ctx.lineTo(15, 4); ctx.stroke();
-        ctx.beginPath(); ctx.ellipse(0, -18, 19, 4.8, 0, 0, Math.PI * 2); ctx.fillStyle = '#DC7F56'; ctx.fill();
-        ctx.strokeStyle = '#6E3219'; ctx.lineWidth = 2; ctx.stroke();
-        ctx.beginPath(); ctx.ellipse(0, -18, 15, 3.2, 0, 0, Math.PI * 2); ctx.fillStyle = '#7C3F1D'; ctx.fill();
-        ctx.fillStyle = handColor; ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(-21, 2, 9, 0, Math.PI * 2); ctx.arc(21, 2, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      } else if (item === 'coffee') {
-        ctx.strokeStyle = '#334155'; ctx.lineWidth = 4.2;
-        ctx.beginPath(); ctx.arc(20, 1, 9.5, -Math.PI * 0.45, Math.PI * 0.45); ctx.stroke();
-        ctx.fillStyle = '#F8FAFC'; ctx.strokeStyle = '#334155'; ctx.lineWidth = 2.2;
-        roundRectPath(ctx, -19, -18, 38, 39, [4, 4, 13, 13]); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#4A2511'; ctx.beginPath(); ctx.ellipse(0, -15, 15, 3.4, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = handColor; ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(-21, 4, 9, 0, Math.PI * 2); ctx.arc(17, 6, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      } else if (item === 'food') {
-        ctx.fillStyle = '#FFF7ED';
-        ctx.beginPath(); ctx.arc(-9, -14, 10.5, 0, Math.PI * 2); ctx.arc(8, -14, 10.5, 0, Math.PI * 2); ctx.arc(0, -19, 11.5, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#F97316'; ctx.strokeStyle = '#7C2D12'; ctx.lineWidth = 2.2;
-        ctx.beginPath(); ctx.arc(0, -12, 24, 0, Math.PI, false); ctx.closePath(); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = handColor; ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(-24, -4, 9, 0, Math.PI * 2); ctx.arc(24, -4, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      }
-      ctx.restore();
-    }
-
-    function drawNightcap(r, yaw, pitch) {
-      const capPos = projectSphere(0.36, -0.78, yaw * 0.7, pitch * 0.7, r);
-      ctx.save();
-      ctx.translate(capPos.x, capPos.y); ctx.scale(capPos.scaleX, capPos.scaleY); ctx.rotate(0.42 + yaw * 0.25);
-      const capGrad = ctx.createLinearGradient(-r * 0.35, 0, r * 0.45, -r * 0.4);
-      capGrad.addColorStop(0, cfg.gender === 'female' ? '#9D174D' : '#312E81');
-      capGrad.addColorStop(1, cfg.gender === 'female' ? '#500724' : '#1E1B4B');
-      ctx.fillStyle = capGrad;
-      ctx.beginPath(); ctx.moveTo(-r * 0.42, r * 0.08);
-      ctx.quadraticCurveTo(0, -r * 0.55, r * 0.55, -r * 0.12);
-      ctx.quadraticCurveTo(r * 0.18, r * 0.04, r * 0.42, r * 0.08);
-      ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#F8FAFC'; roundRectPath(ctx, -r * 0.45, 0, r * 0.9, r * 0.15, 10); ctx.fill();
-      ctx.fillStyle = '#FDE047'; ctx.beginPath(); ctx.arc(r * 0.56, -r * 0.11, r * 0.1, 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
-    }
-
-    // =========================================================================
-    // MAIN 3D CHARACTER RENDERER
-    // =========================================================================
-    function drawOrbi(routine, time) {
-      const skin = getActiveSkin();
-      const pet = cfg.petType || 'orbi';
-      const r = orbi.r;
-      const ox = orbi.x.val, oy = orbi.y.val;
-      const yaw = orbi.yaw.val, pitch = orbi.pitch.val;
-      const isSleeping = routine.id === 'sleep' && orbi.sleepPeekTimer <= 0 && !demoMode;
-      const expr = orbi.exprTimer > 0 ? orbi.expression : (orbi.sipProgress > 0.35 ? 'bliss' : 'neutral');
-
-      ctx.save();
-      ctx.translate(ox, oy);
-      ctx.rotate(orbi.roll.val + orbi.spin.val);
-      ctx.scale(orbi.scaleX.val, orbi.scaleY.val);
-
-      // Outer Aura Glow
-      const gCol = expr === 'grumpy' ? [249, 115, 22] : skin.glow;
-      const gAlpha = (expr === 'love' || expr === 'bliss' || orbi.chargeAmount > 0.1) ? 0.44 : (isSleeping ? 0.2 : 0.34);
-      const aura = ctx.createRadialGradient(0, 0, r * 0.85, 0, 0, r * (1.52 + orbi.chargeAmount * 0.22));
-      aura.addColorStop(0, `rgba(${gCol[0]}, ${gCol[1]}, ${gCol[2]}, ${gAlpha})`);
-      aura.addColorStop(0.55, `rgba(${gCol[0]}, ${gCol[1]}, ${gCol[2]}, 0.1)`);
-      aura.addColorStop(1, `rgba(${gCol[0]}, ${gCol[1]}, ${gCol[2]}, 0)`);
-      ctx.fillStyle = aura;
-      ctx.beginPath(); ctx.arc(0, 0, r * (1.52 + orbi.chargeAmount * 0.22), 0, Math.PI * 2); ctx.fill();
-
-      // Pet Ears, Wings & Antenna (Behind Body)
-      drawPetBackParts(pet, skin, r, yaw, time, isSleeping);
-
-      // Headphones
-      if (!isSleeping && (routine.item === 'headphones' || cfg.accessory === 'headphones')) {
-        drawHeadphones(r, yaw, pitch, time);
-      }
-
-      // Main 3D Subsurface Sphere
-      const lightX = (-0.32 + yaw * 0.25) * r;
-      const lightY = (-0.35 + pitch * 0.25) * r;
-      const bodyGrad = ctx.createRadialGradient(lightX, lightY, r * 0.06, 0, 0, r);
-      bodyGrad.addColorStop(0, skin.c0);
-      bodyGrad.addColorStop(0.4, skin.c1);
-      bodyGrad.addColorStop(0.82, skin.c2);
-      bodyGrad.addColorStop(1, skin.c3);
-      ctx.fillStyle = bodyGrad;
-      ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
-
-      if (ledPattern && pet === 'orbi') {
-        ctx.save(); ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.clip();
-        ctx.fillStyle = ledPattern; ctx.fillRect(-r, -r, r * 2, r * 2); ctx.restore();
-      }
-
-      // Fresnel Rim Light
-      ctx.strokeStyle = isSleeping ? 'rgba(186, 230, 253, 0.36)' : 'rgba(255, 253, 225, 0.54)';
-      ctx.lineWidth = 2.6;
-      ctx.beginPath(); ctx.arc(0, 0, r - 1.5, -Math.PI * 0.85, -Math.PI * 0.15); ctx.stroke();
-
-      // Pet-specific Face Masks (Panda Eye Patches, Penguin Belly, Fox/Bear/Dog Muzzle, Owl Discs)
-      drawPetFaceMarkings(pet, skin, r, yaw, pitch);
-
-      // 3D Cheeks (extra rosy for Lady style!)
-      const ladyBoost = cfg.gender === 'female' ? 0.14 : 0;
-      const cheekAlpha = ((expr === 'love' || expr === 'bliss' || expr === 'shy' || expr === 'laughing' || routine.item === 'chai') ? 0.42 : (expr === 'grumpy' ? 0.32 : 0.18)) + ladyBoost;
-      [-1, 1].forEach((side) => {
-        const cp = projectSphere(side * 0.48, 0.16, yaw, pitch, r);
-        ctx.save(); ctx.translate(cp.x, cp.y); ctx.scale(cp.scaleX, cp.scaleY);
-        ctx.fillStyle = `rgba(244, 63, 94, ${Math.min(0.6, cheekAlpha) * cp.facing})`;
-        ctx.beginPath(); ctx.ellipse(0, 0, r * 0.14, r * 0.085, 0, 0, Math.PI * 2); ctx.fill();
-        if (expr === 'shy') {
-          ctx.strokeStyle = `rgba(225, 29, 72, ${0.55 * cp.facing})`; ctx.lineWidth = 2;
-          for (let s = -1; s <= 1; s++) {
-            ctx.beginPath(); ctx.moveTo(s * 6 - 2, 4); ctx.lineTo(s * 6 + 2, -4); ctx.stroke();
-          }
-        }
-        ctx.restore();
-      });
-
-      if (expr === 'grumpy') {
-        const ap = projectSphere(0.42, -0.45, yaw, pitch, r);
-        ctx.save(); ctx.translate(ap.x, ap.y); ctx.strokeStyle = '#DC2626'; ctx.lineWidth = 3; ctx.lineCap = 'round';
-        const s = 6;
-        ctx.beginPath();
-        ctx.moveTo(-s, -2); ctx.quadraticCurveTo(-2, -2, -2, -s);
-        ctx.moveTo(s, -2); ctx.quadraticCurveTo(2, -2, 2, -s);
-        ctx.moveTo(-s, 2); ctx.quadraticCurveTo(-2, 2, -2, s);
-        ctx.moveTo(s, 2); ctx.quadraticCurveTo(2, 2, 2, s);
-        ctx.stroke(); ctx.restore();
-      }
-
-      // 3D Eyes, Eyelashes (for Lady!) & Eyebrows
-      const eyeR = r * (pet === 'frog' ? 0.22 : (pet === 'owl' ? 0.23 : 0.21));
-      const eyePhi = pet === 'frog' ? -0.22 : -0.06;
-      const eyeTheta = pet === 'frog' ? 0.36 : 0.33;
-
-      [-1, 1].forEach((side) => {
-        const ep = projectSphere(side * eyeTheta, eyePhi, yaw, pitch, r);
-        ctx.save(); ctx.translate(ep.x, ep.y); ctx.scale(ep.scaleX, ep.scaleY);
-
-        // Female graceful outer eyelashes!
-        if (cfg.gender === 'female') {
-          ctx.save();
-          ctx.strokeStyle = '#1E1B18';
-          ctx.lineWidth = Math.max(2.4, r * 0.032);
-          ctx.lineCap = 'round';
-          const lx = side * eyeR * 0.85;
+        if (pet === 'bird' || pet === 'penguin' || pet === 'owl') {
+          ctx.fillStyle = '#FF9F1C';
           ctx.beginPath();
-          ctx.moveTo(lx, -eyeR * 0.42); ctx.quadraticCurveTo(lx + side * 6, -eyeR * 0.65, lx + side * 11, -eyeR * 0.78);
-          ctx.moveTo(lx + side * 2, -eyeR * 0.14); ctx.quadraticCurveTo(lx + side * 8, -eyeR * 0.3, lx + side * 12, -eyeR * 0.38);
-          ctx.stroke();
-          ctx.restore();
+          ctx.moveTo(mx - r * 0.12, my - r * 0.05);
+          ctx.lineTo(mx + r * 0.12, my - r * 0.05);
+          ctx.lineTo(mx, my + r * 0.14);
+          ctx.closePath();
+          ctx.fill();
+          return;
         }
 
-        if (isSleeping) {
-          ctx.strokeStyle = '#3B2305'; ctx.lineWidth = Math.max(3.2, r * 0.044); ctx.lineCap = 'round';
-          ctx.beginPath(); ctx.arc(0, -eyeR * 0.15, eyeR * 0.72, Math.PI * 0.15, Math.PI * 0.85); ctx.stroke();
-        } else if (expr === 'sleepyPeek' && side === -1) {
-          ctx.strokeStyle = '#3B2305'; ctx.lineWidth = Math.max(3.2, r * 0.044); ctx.lineCap = 'round';
-          ctx.beginPath(); ctx.arc(0, 0, eyeR * 0.7, Math.PI * 0.15, Math.PI * 0.85); ctx.stroke();
-        } else if (expr === 'laughing' || expr === 'sneezePrep') {
-          ctx.strokeStyle = '#2B1904'; ctx.lineWidth = Math.max(4, r * 0.052); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-          const dir = -side;
-          ctx.beginPath(); ctx.moveTo(dir * -eyeR * 0.55, -eyeR * 0.45); ctx.lineTo(dir * eyeR * 0.45, 0); ctx.lineTo(dir * -eyeR * 0.55, eyeR * 0.45); ctx.stroke();
-        } else if (expr === 'bliss' || expr === 'happy' || (expr === 'wink' && side === 1)) {
-          ctx.strokeStyle = '#2B1904'; ctx.lineWidth = Math.max(3.8, r * 0.05); ctx.lineCap = 'round';
-          ctx.beginPath(); ctx.arc(0, eyeR * 0.26, eyeR * 0.74, Math.PI * 1.14, Math.PI * 1.86); ctx.stroke();
-        } else if (expr === 'love') {
-          const pulse = 1 + Math.sin(time * 12) * 0.09; ctx.scale(pulse, pulse);
-          ctx.fillStyle = '#E11D48'; const hs = eyeR * 0.9;
-          ctx.beginPath(); ctx.moveTo(0, hs * 0.55);
-          ctx.bezierCurveTo(-hs * 1.2, -hs * 0.35, -hs * 0.55, -hs * 1.15, 0, -hs * 0.45);
-          ctx.bezierCurveTo(hs * 0.55, -hs * 1.15, hs * 1.2, -hs * 0.35, 0, hs * 0.55); ctx.fill();
-        } else if (expr === 'starry') {
-          ctx.save(); ctx.rotate(Math.sin(time * 5) * 0.14);
-          ctx.fillStyle = '#FFFBEB'; ctx.strokeStyle = '#92400E'; ctx.lineWidth = 2;
-          const sr = eyeR * 0.94; ctx.beginPath();
-          for (let i = 0; i < 8; i++) {
-            const rad = i % 2 === 0 ? sr : sr * 0.38;
-            const a = (i * Math.PI) / 4 - Math.PI / 2;
-            if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
-            else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
-          }
-          ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
-        } else if (expr === 'dizzy') {
-          ctx.fillStyle = '#FFFBEB'; ctx.beginPath(); ctx.arc(0, 0, eyeR * 0.95, 0, Math.PI * 2); ctx.fill();
-          ctx.strokeStyle = '#1E1B18'; ctx.lineWidth = 2.6; ctx.beginPath();
-          for (let a = 0; a < Math.PI * 4.5; a += 0.25) {
-            const sr = (a / (Math.PI * 4.5)) * eyeR * 0.78;
-            const sx = Math.cos(a + orbi.dizzyAngle * side) * sr;
-            const sy = Math.sin(a + orbi.dizzyAngle * side) * sr;
-            if (a === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
-          }
-          ctx.stroke();
-        } else {
-          const lidClose = Math.max(orbi.blink, (routine.mood === 'yawn' || expr === 'yawn') ? 0.38 : (expr === 'sleepyPeek' ? 0.45 : (expr === 'shy' ? 0.22 : (cfg.vibe === 'mature' && expr === 'neutral' ? 0.14 : 0))));
-          ctx.fillStyle = 'rgba(0, 0, 0, 0.18)'; ctx.beginPath(); ctx.arc(0, 2.5, eyeR * 1.05, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = '#FFFFFF'; ctx.strokeStyle = '#6B3410'; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.arc(0, 0, eyeR, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-
-          let px = orbi.eyeX.val * eyeR * 0.36, py = orbi.eyeY.val * eyeR * 0.36;
-          if (expr === 'silly') { px = -side * eyeR * 0.34; py = side * eyeR * 0.1; }
-          const pr = expr === 'surprised' ? eyeR * 0.41 : (routine.item === 'coffee' ? eyeR * 0.56 : eyeR * 0.5);
-          ctx.fillStyle = '#451A03'; ctx.beginPath(); ctx.arc(px, py, pr * 1.12, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = '#09090B'; ctx.beginPath(); ctx.arc(px, py, pr * 0.88, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = '#FFFFFF';
-          ctx.beginPath(); ctx.arc(px - pr * 0.34, py - pr * 0.34, pr * 0.3, 0, Math.PI * 2);
-          ctx.arc(px + pr * 0.28, py + pr * 0.28, pr * 0.14, 0, Math.PI * 2); ctx.fill();
-
-          if (lidClose > 0.02) {
-            ctx.save(); ctx.beginPath(); ctx.arc(0, 0, eyeR + 1, 0, Math.PI * 2); ctx.clip();
-            ctx.fillStyle = pet === 'panda' ? '#1E293B' : skin.lid;
-            ctx.fillRect(-eyeR - 2, -eyeR - 2, (eyeR + 2) * 2, (eyeR * 2 + 4) * lidClose); ctx.restore();
-          }
-          if (expr === 'yawn' && side === 1) {
-            ctx.fillStyle = 'rgba(125, 211, 252, 0.85)'; ctx.beginPath(); ctx.arc(eyeR * 0.72, eyeR * 0.55, 4.2, 0, Math.PI * 2); ctx.fill();
-          }
+        if (pet === 'cat' || pet === 'dog' || pet === 'bunny' || pet === 'bear' || pet === 'fox' || pet === 'panda') {
+          ctx.fillStyle = pet === 'bunny' ? '#FF8FA3' : '#26211E';
+          ctx.beginPath();
+          ctx.ellipse(mx, my - r * 0.06, r * 0.085, r * 0.058, 0, 0, Math.PI * 2);
+          ctx.fill();
         }
 
-        // Gender-styled Eyebrows (Thicker for Gents, Delicate Arched for Lady)
-        ctx.strokeStyle = '#261704';
-        const browW = cfg.gender === 'male' ? Math.max(5.2, r * 0.072) : (cfg.gender === 'female' ? Math.max(2.8, r * 0.038) : Math.max(4, r * 0.056));
-        ctx.lineWidth = browW;
+        ctx.strokeStyle = '#26211E';
         ctx.lineCap = 'round';
-        let browY = -eyeR * 1.32, browAngle = 0;
-        if (isSleeping) browY = -eyeR * 1.08;
-        else if (expr === 'grumpy' || expr === 'sneezePrep') { browAngle = side * 0.34; browY = -eyeR * 1.08; }
-        else if (expr === 'cheeky' || expr === 'cool') { browAngle = side === 1 ? -0.24 : 0.12; browY = side === 1 ? -eyeR * 1.46 : -eyeR * 1.18; }
-        else if (expr === 'surprised' || expr === 'starry') browY = -eyeR * 1.54;
-        else if (routine.mood === 'yawn' || expr === 'yawn' || expr === 'shy') browAngle = -side * 0.22;
+        ctx.lineWidth = Math.max(2.6, r * 0.036);
 
-        ctx.save(); ctx.translate(0, browY); ctx.rotate(browAngle);
-        ctx.beginPath();
-        if (cfg.gender === 'female') {
-          ctx.moveTo(-eyeR * 0.68, 2);
-          ctx.quadraticCurveTo(0, -5, eyeR * 0.68, 1);
+        if (sleeping) {
+          ctx.beginPath();
+          ctx.arc(mx, my + r * 0.06, r * 0.07, 0, Math.PI * 2);
+          ctx.stroke();
+        } else if (orbi.mood === 'surprised') {
+          ctx.fillStyle = '#D64550';
+          ctx.beginPath();
+          ctx.ellipse(mx, my + r * 0.08, r * 0.09, r * 0.12, 0, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (orbi.mood === 'happy' || orbi.mood === 'love') {
+          ctx.fillStyle = '#E04F5F';
+          ctx.beginPath();
+          ctx.arc(mx, my + r * 0.03, r * 0.16, 0.05 * Math.PI, 0.95 * Math.PI);
+          ctx.fill();
         } else {
-          ctx.moveTo(-eyeR * 0.74, 0);
-          ctx.lineTo(eyeR * 0.74, 0);
+          ctx.beginPath();
+          ctx.arc(mx, my + r * 0.02, r * 0.13, 0.15 * Math.PI, 0.85 * Math.PI);
+          ctx.stroke();
+          if (orbi.mood === 'silly' || cfg.vibe === 'funny') {
+            ctx.fillStyle = '#FF6B8B';
+            ctx.beginPath();
+            ctx.arc(mx + r * 0.04, my + r * 0.13, r * 0.065, 0, Math.PI);
+            ctx.fill();
+          }
         }
-        ctx.stroke(); ctx.restore();
-        ctx.restore();
-      });
+      }
 
-      // Pet Nose / Beak & Whiskers
-      drawPetNoseAndWhiskers(pet, r, yaw, pitch);
-
-      // 3D Mouth (adapted cleanly for Beaked vs Snouted vs Orbi pets)
-      const hasBeak = (pet === 'bird' || pet === 'penguin' || pet === 'owl');
-      const mp = projectSphere(0, hasBeak ? 0.30 : 0.27, yaw, pitch, r);
-      ctx.save(); ctx.translate(mp.x, mp.y); ctx.scale(mp.scaleX, mp.scaleY);
-      ctx.strokeStyle = '#2B1904'; ctx.fillStyle = '#7F1D1D'; ctx.lineWidth = Math.max(3.2, r * 0.04); ctx.lineCap = 'round';
-
-      if (isSleeping) {
-        if (!hasBeak) {
-          ctx.fillStyle = '#78350F';
-          ctx.beginPath(); ctx.arc(0, 0, r * (0.045 + 0.016 * Math.sin(orbi.breathPhase)), 0, Math.PI * 2); ctx.fill();
-        }
-        const sb = 0.55 + 0.45 * Math.sin(orbi.sleepBubblePhase);
-        const sbr = r * (0.07 + sb * 0.08);
+      function drawAccessory(acc, r, lx, ly, t) {
+        if (!acc || acc === 'none') return;
         ctx.save();
-        ctx.fillStyle = 'rgba(186, 230, 253, 0.34)'; ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)'; ctx.lineWidth = 1.6;
-        ctx.beginPath(); ctx.arc(r * 0.09, -r * 0.02, sbr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
-        ctx.beginPath(); ctx.arc(r * 0.09 - sbr * 0.3, -r * 0.02 - sbr * 0.3, sbr * 0.24, 0, Math.PI * 2); ctx.fill();
-        ctx.restore();
-      } else if (!hasBeak) {
-        if (orbi.sipProgress > 0.35) {
-          ctx.fillStyle = '#78350F'; ctx.beginPath(); ctx.ellipse(0, 0, r * 0.06, r * 0.075, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        } else if (routine.mood === 'eating') {
-          const chew = Math.abs(Math.sin(orbi.chewPhase));
-          ctx.beginPath(); ctx.ellipse(0, 0, r * 0.095, r * (0.03 + chew * 0.065), 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        } else if ((routine.mood === 'yawn' && expr === 'neutral') || expr === 'yawn') {
-          ctx.beginPath(); ctx.ellipse(0, r * 0.03, r * 0.125, r * 0.155, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        } else if (expr === 'sneezePrep') {
-          ctx.beginPath(); ctx.moveTo(-r * 0.1, 0); ctx.quadraticCurveTo(-r * 0.05, -r * 0.05, 0, 0); ctx.quadraticCurveTo(r * 0.05, r * 0.05, r * 0.1, 0); ctx.stroke();
-        } else if (expr === 'surprised' || expr === 'sleepyPeek' || expr === 'dizzy' || expr === 'starry' || expr === 'sneezeDone') {
-          ctx.beginPath(); ctx.arc(0, 0, r * 0.092, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        } else if (expr === 'grumpy') {
-          ctx.beginPath(); ctx.arc(0, r * 0.13, r * 0.14, Math.PI * 1.2, Math.PI * 1.8); ctx.stroke();
-        } else if (expr === 'shy' || ((pet === 'cat' || pet === 'bunny') && expr === 'neutral')) {
-          ctx.beginPath(); ctx.arc(-r * 0.06, -r * 0.02, r * 0.06, 0, Math.PI); ctx.arc(r * 0.06, -r * 0.02, r * 0.06, 0, Math.PI); ctx.stroke();
-        } else if (expr === 'cool' || (cfg.vibe === 'mature' && expr === 'neutral')) {
-          ctx.beginPath(); ctx.moveTo(-r * 0.12, r * 0.02); ctx.quadraticCurveTo(r * 0.02, r * 0.07, r * 0.14, -r * 0.05); ctx.stroke();
-        } else if (expr === 'cheeky' || expr === 'silly' || (pet === 'dog' && expr === 'happy')) {
-          ctx.beginPath(); ctx.arc(0, -r * 0.04, r * 0.15, 0.1 * Math.PI, 0.85 * Math.PI); ctx.stroke();
-          ctx.fillStyle = '#FB7185'; ctx.beginPath(); ctx.arc(r * 0.03, r * 0.09, r * 0.065, 0, Math.PI); ctx.fill(); ctx.stroke();
-        } else if (expr === 'happy' || expr === 'love' || expr === 'bliss' || expr === 'laughing') {
-          const open = expr === 'laughing' ? r * (0.19 + Math.sin(time * 24) * 0.02) : r * 0.18;
-          ctx.beginPath(); ctx.arc(0, -r * 0.03, open, 0.1 * Math.PI, 0.9 * Math.PI); ctx.closePath(); ctx.fill(); ctx.stroke();
-        } else {
-          ctx.beginPath(); ctx.arc(0, -r * 0.04, r * (pet === 'frog' ? 0.2 : 0.145), 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+        if (acc === 'sunglasses') {
+          const y = -r * 0.06 + ly;
+          ctx.fillStyle = '#141824';
+          ctx.strokeStyle = '#38BDF8';
+          ctx.lineWidth = 2;
+          [-1, 1].forEach((side) => {
+            ctx.beginPath();
+            ctx.roundRect(side * r * 0.33 + lx - r * 0.21, y - r * 0.14, r * 0.42, r * 0.28, 7);
+            ctx.fill();
+            ctx.stroke();
+          });
+          ctx.beginPath();
+          ctx.moveTo(-r * 0.12 + lx, y - r * 0.04);
+          ctx.lineTo(r * 0.12 + lx, y - r * 0.04);
+          ctx.stroke();
+        } else if (acc === 'crown') {
+          ctx.translate(lx * 0.5, -r * 0.96);
+          ctx.fillStyle = '#FFD43B';
+          ctx.strokeStyle = '#D99100';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(-r * 0.28, 0);
+          ctx.lineTo(-r * 0.32, -r * 0.28);
+          ctx.lineTo(-r * 0.12, -r * 0.14);
+          ctx.lineTo(0, -r * 0.34);
+          ctx.lineTo(r * 0.12, -r * 0.14);
+          ctx.lineTo(r * 0.32, -r * 0.28);
+          ctx.lineTo(r * 0.28, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        } else if (acc === 'ribbon') {
+          ctx.translate(r * 0.46 + lx * 0.5, -r * 0.76);
+          ctx.rotate(0.35);
+          ctx.fillStyle = '#FF4D79';
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(-r * 0.20, -r * 0.13);
+          ctx.lineTo(-r * 0.20, r * 0.13);
+          ctx.closePath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(r * 0.20, -r * 0.13);
+          ctx.lineTo(r * 0.20, r * 0.13);
+          ctx.closePath();
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 0.06, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (acc === 'flower') {
+          ctx.translate(r * 0.52 + lx * 0.5, -r * 0.74);
+          ctx.fillStyle = '#FF8FA3';
+          for (let i = 0; i < 5; i++) {
+            const a = (i * Math.PI * 2) / 5;
+            ctx.beginPath();
+            ctx.arc(Math.cos(a) * r * 0.11, Math.sin(a) * r * 0.11, r * 0.08, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.fillStyle = '#FFD43B';
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 0.07, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (acc === 'cap') {
+          ctx.translate(lx * 0.4, -r * 0.82);
+          ctx.fillStyle = '#3B82F6';
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 0.52, Math.PI, 0);
+          ctx.fill();
+          ctx.fillStyle = '#1D4ED8';
+          ctx.beginPath();
+          ctx.ellipse(r * 0.22, 0, r * 0.48, r * 0.10, 0.08, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (acc === 'headphones') {
+          ctx.strokeStyle = '#334155';
+          ctx.lineWidth = Math.max(5, r * 0.07);
+          ctx.beginPath();
+          ctx.arc(0, -r * 0.05, r * 1.03, Math.PI * 1.08, Math.PI * 1.92);
+          ctx.stroke();
+          ctx.fillStyle = '#EF4444';
+          [-1, 1].forEach((side) => {
+            ctx.beginPath();
+            ctx.roundRect(side * r * 0.96 - r * 0.11, -r * 0.22, r * 0.22, r * 0.42, 8);
+            ctx.fill();
+          });
+        } else if (acc === 'nightcap') {
+          ctx.translate(lx * 0.4, -r * 0.84);
+          ctx.fillStyle = '#6366F1';
+          ctx.beginPath();
+          ctx.moveTo(-r * 0.48, r * 0.04);
+          ctx.quadraticCurveTo(0, -r * 0.72, r * 0.65, -r * 0.15);
+          ctx.quadraticCurveTo(r * 0.15, -r * 0.12, r * 0.48, r * 0.04);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.beginPath();
+          ctx.arc(r * 0.66, -r * 0.14, r * 0.11, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (acc === 'chai') {
+          const cx = r * 0.74;
+          const cy = r * 0.44 + Math.sin(t * 3) * 3;
+          ctx.fillStyle = '#F8FAFC';
+          ctx.beginPath();
+          ctx.roundRect(cx - r * 0.16, cy - r * 0.16, r * 0.32, r * 0.32, 6);
+          ctx.fill();
+          ctx.fillStyle = '#B45309';
+          ctx.fillRect(cx - r * 0.13, cy - r * 0.12, r * 0.26, r * 0.08);
         }
-      }
-      ctx.restore();
-
-      // Head Accessories (Gender-Smart Auto OR Permanently Pinned Default!)
-      const headAcc = routine.headAcc;
-      if (headAcc === 'nightcap' || (isSleeping && cfg.accessory === 'auto')) drawNightcap(r, yaw, pitch);
-      else if (headAcc === 'ribbon') drawRibbon(r, yaw, pitch);
-      else if (headAcc === 'flower') drawFlower(r, yaw, pitch);
-      else if (headAcc === 'cap') drawCap(r, yaw, pitch);
-      else if (headAcc === 'crown') drawCrown(r, yaw, pitch);
-
-      // Sunglasses & Peek-a-Boo Hands
-      drawSunglasses(r, yaw, pitch, orbi.sunglasses.val, time);
-      drawPeekHands(r, yaw, pitch, orbi.peekHands.val, skin.hand);
-
-      // Held Props (Chai, Coffee, Food)
-      if (!isSleeping || cfg.accessory === 'chai') {
-        drawProp(routine.item, r, yaw, pitch, time, orbi.sipProgress, skin.hand);
+        ctx.restore();
       }
 
-      // Dizzy Halo
-      if (expr === 'dizzy') {
-        for (let i = 0; i < 3; i++) {
-          const ang = time * 5.2 + (i * Math.PI * 2) / 3;
+      function drawHeart(x, y, size, color) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(0, size * 0.35);
+        ctx.bezierCurveTo(-size, -size * 0.35, -size * 0.5, -size * 1.05, 0, -size * 0.45);
+        ctx.bezierCurveTo(size * 0.5, -size * 1.05, size, -size * 0.35, 0, size * 0.35);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function loop(now) {
+        if (!isPageVisible) {
+          rafId = null;
+          return;
+        }
+        window.__orbiHeartbeat = now;
+
+        const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
+        lastFrameTime = now;
+        const t = now / 1000;
+
+        if (orbi.wakeOverrideTimer > 0) {
+          orbi.wakeOverrideTimer = Math.max(0, orbi.wakeOverrideTimer - dt);
+        }
+        const sleeping = isCurrentlySleeping();
+
+        const baseSpan = W > H ? Math.min(W * 0.34, H * 0.44) : Math.min(W, H) * 0.50;
+        const targetR = baseSpan * (sleeping ? 0.40 : 0.50) * (Number(cfg.sizeScale) || 1.0);
+        orbi.r = damp(orbi.r, targetR, 6, dt);
+
+        const homeX = W * 0.5;
+        const homeY = H * (Number(cfg.posY) || 0.54);
+        const floatOffset = Math.sin(t * (sleeping ? 1.4 : 2.3 * getEnergyMultiplier())) * (sleeping ? 4 : 9);
+
+        orbi.vy += 980 * dt;
+        orbi.y += orbi.vy * dt;
+        if (orbi.y >= homeY + floatOffset) {
+          if (orbi.vy > 110) {
+            orbi.squashX = 1.14;
+            orbi.squashY = 0.86;
+          }
+          orbi.y = homeY + floatOffset;
+          orbi.vy = 0;
+        }
+        orbi.x = damp(orbi.x, homeX, 8, dt);
+        orbi.squashX = damp(orbi.squashX, 1, 10, dt);
+        orbi.squashY = damp(orbi.squashY, 1, 10, dt);
+
+        if (orbi.spinTimer > 0) {
+          orbi.spinTimer = Math.max(0, orbi.spinTimer - dt);
+        }
+
+        if (orbi.moodTimer > 0) {
+          orbi.moodTimer -= dt;
+          if (orbi.moodTimer <= 0) orbi.mood = 'idle';
+        }
+
+        if (orbi.lookHoldTimer > 0) {
+          orbi.lookHoldTimer -= dt;
+        } else {
+          orbi.targetLookX = damp(orbi.targetLookX, 0, 2.5, dt);
+          orbi.targetLookY = damp(orbi.targetLookY, 0, 2.5, dt);
+        }
+        orbi.lookX = damp(orbi.lookX, orbi.targetLookX, 7, dt);
+        orbi.lookY = damp(orbi.lookY, orbi.targetLookY, 7, dt);
+
+        orbi.blinkTimer -= dt;
+        if (orbi.blinkTimer <= 0) {
+          if (!orbi.isBlinking) {
+            orbi.isBlinking = true;
+            orbi.blinkTimer = 0.13;
+          } else {
+            orbi.isBlinking = false;
+            orbi.blinkTimer = 2.2 + Math.random() * 3.2;
+          }
+        }
+
+        orbi.actionTimer -= dt * getEnergyMultiplier();
+        if (orbi.actionTimer <= 0) {
+          orbi.actionTimer = 3.2 + Math.random() * 3.5;
+          if (sleeping) {
+            spawnBurst(orbi.x + orbi.r * 0.4, orbi.y - orbi.r * 0.6, '💤', 1);
+          } else {
+            const roll = Math.random();
+            if (roll < 0.45) {
+              orbi.targetLookX = (Math.random() - 0.5) * 1.6;
+              orbi.targetLookY = (Math.random() - 0.5) * 1.1;
+              orbi.lookHoldTimer = 1.6;
+            } else if (roll < 0.75) {
+              const autoMoods = ['happy', 'wink', 'love', 'silly'];
+              setMood(autoMoods[Math.floor(Math.random() * autoMoods.length)], 1.8);
+            } else {
+              orbi.vy = -190;
+              orbi.squashX = 0.90;
+              orbi.squashY = 1.12;
+            }
+          }
+        }
+
+        const skyKey = resolveSkyKey();
+        drawSky(t, skyKey);
+        drawPet(t, sleeping);
+
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.vy += 90 * dt;
+          p.life -= p.decay * dt;
+          if (p.life <= 0) {
+            particles.splice(i, 1);
+            continue;
+          }
           ctx.save();
-          ctx.translate(Math.cos(ang) * r * 0.72, -r * 1.12 + Math.sin(ang) * r * 0.18);
-          const sz = 0.7 + 0.35 * Math.sin(ang); ctx.scale(sz, sz);
-          ctx.fillStyle = '#FEF08A'; ctx.font = '700 20px sans-serif';
-          ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('★', 0, 0);
+          ctx.globalAlpha = Math.max(0, p.life);
+          ctx.font = `${Math.round(p.size)}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.fillText(p.symbol, p.x, p.y);
           ctx.restore();
         }
-      }
-      ctx.restore();
-    }
 
-    // =========================================================================
-    // MAIN 60Hz -> 120Hz+ ADAPTIVE LOOP
-    // =========================================================================
-    let lastTime = performance.now();
-    let steamAcc = 0, zzzAcc = 0, musicAcc = 0;
-    let rafId = null;
-
-    function loop(now) {
-      if (!isPageVisible) { rafId = null; return; }
-      window.__orbiHeartbeat = now;
-      const rawDt = (now - lastTime) / 1000;
-      lastTime = now;
-      const dt = Math.min(rawDt, 0.05);
-      const time = now / 1000;
-
-      if (demoMode) {
-        demoHour += dt * (24 / 16);
-        if (demoHour >= 30) demoMode = false;
-      }
-
-      const h = getCurrentHour();
-      const routine = getRoutine(h);
-      const isSleeping = routine.id === 'sleep' && orbi.sleepPeekTimer <= 0 && !demoMode;
-
-      const targetSky = SKIES[routine.sky] || SKIES.midnight;
-      curTop = lerpColor(curTop, targetSky.top, 1 - Math.exp(-2.4 * dt));
-      curMid = lerpColor(curMid, targetSky.mid, 1 - Math.exp(-2.4 * dt));
-      curBot = lerpColor(curBot, targetSky.bot, 1 - Math.exp(-2.4 * dt));
-      curHill = lerpColor(curHill, targetSky.hill, 1 - Math.exp(-2.4 * dt));
-      curBldg = lerpColor(curBldg, targetSky.bldg, 1 - Math.exp(-2.4 * dt));
-      curNight = damp(curNight, targetSky.night, 2.4, dt);
-      curSun = damp(curSun, targetSky.sun, 2.4, dt);
-      curAurora = damp(curAurora, targetSky.aurora || 0, 2.4, dt);
-
-      const skyGrad = ctx.createLinearGradient(0, 0, 0, H);
-      skyGrad.addColorStop(0, rgb(curTop));
-      skyGrad.addColorStop(0.55, rgb(curMid));
-      skyGrad.addColorStop(1, rgb(curBot));
-      ctx.fillStyle = skyGrad; ctx.fillRect(0, 0, W, H);
-
-      for (const c of clouds) c.x += c.speed * dt;
-
-      shootingTimer -= dt;
-      if (shootingTimer <= 0 && curNight > 0.6 && !shootingStar) {
-        shootingTimer = 7 + Math.random() * 10;
-        shootingStar = { x: W * (0.2 + Math.random() * 0.6), y: H * (0.08 + Math.random() * 0.22), vx: 380 + Math.random() * 180, vy: 140 + Math.random() * 90, alpha: 1 };
-      }
-      if (shootingStar) {
-        shootingStar.x += shootingStar.vx * dt; shootingStar.y += shootingStar.vy * dt;
-        shootingStar.alpha -= 1.3 * dt;
-        if (shootingStar.alpha <= 0) shootingStar = null;
-      }
-
-      drawAtmosphere(curNight, curSun, curAurora, time);
-
-      if (isPointerDown && !holdingOnOrbi && (now - pointerDownTime > 380)) {
-        holdingSkyToy = true;
-        lookAtPoint(pointerX, pointerY, 0.6);
-        if (!isSleeping) triggerExpression('starry', 0.4);
-        ctx.save();
-        const lg = ctx.createRadialGradient(pointerX, pointerY, 2, pointerX, pointerY, 34);
-        lg.addColorStop(0, 'rgba(255, 253, 215, 0.95)'); lg.addColorStop(0.4, 'rgba(250, 204, 21, 0.5)'); lg.addColorStop(1, 'rgba(250, 204, 21, 0)');
-        ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(pointerX, pointerY, 34, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-      }
-
-      if (isPointerDown && holdingOnOrbi && !isSleeping && (now - pointerDownTime > 260)) {
-        orbi.chargeAmount = Math.min(1, orbi.chargeAmount + dt * 1.15);
-        triggerExpression('shy', 0.4);
-      }
-
-      if (visitor) {
-        visitor.life += dt; visitor.x += visitor.vx * dt; visitor.y += Math.sin(time * 4.2 + visitor.phase) * 34 * dt;
-        if (!isSleeping && !holdingSkyToy) lookAtPoint(visitor.x, visitor.y, 0.5);
-        drawSkyVisitor(visitor, time);
-        if (visitor.life >= visitor.maxLife || visitor.x < -70 || visitor.x > W + 70) visitor = null;
-      }
-
-      if (bounceStar) {
-        bounceStar.vy += 640 * dt; bounceStar.x += bounceStar.vx * dt; bounceStar.y += bounceStar.vy * dt; bounceStar.rot += 6 * dt;
-        if (!isSleeping) lookAtPoint(bounceStar.x, bounceStar.y, 0.4);
-        if (Math.hypot(bounceStar.x - orbi.x.val, bounceStar.y - orbi.y.val) < orbi.r + 14 && bounceStar.vy > 0) {
-          bounceStar.vy = -340; bounceStar.vx = (bounceStar.x - orbi.x.val) * 1.4; bounceStar.bounces++;
-          orbi.scaleX.val = 1.14; orbi.scaleY.val = 0.87;
-          spawnParticle('sparkle', bounceStar.x, bounceStar.y, { char: '✦', maxLife: 0.7 });
-          if (bounceStar.bounces >= 3) {
-            for (let i = 0; i < 6; i++) {
-              const a = (i / 6) * Math.PI * 2;
-              spawnParticle('sparkle', bounceStar.x, bounceStar.y, { vx: Math.cos(a) * 80, vy: Math.sin(a) * 80, char: '★', maxLife: 0.9 });
-            }
-            bounceStar = null;
-          }
-        } else if (bounceStar.y > H + 40) bounceStar = null;
-      }
-
-      if (orbi.sneezePhase === 1) {
-        orbi.sneezeTimer -= dt; orbi.scaleX.target = 0.86; orbi.scaleY.target = 1.15; orbi.targetPitch = -0.28;
-        if (orbi.sneezeTimer <= 0) {
-          orbi.sneezePhase = 2; orbi.sneezeTimer = 0.9;
-          orbi.y.impulse(-160); orbi.scaleX.val = 1.24; orbi.scaleY.val = 0.78;
-          orbi.roll.impulse(2.8); orbi.targetPitch = 0.25;
-          triggerExpression('sneezeDone', 1.1); audio.playSfx('sneeze');
-          for (let i = 0; i < 5; i++) spawnParticle('steam', orbi.x.val, orbi.y.val + orbi.r * 0.25, { vx: (Math.random() - 0.5) * 140, vy: 30 + Math.random() * 60, maxLife: 0.85 });
-        }
-      } else if (orbi.sneezePhase === 2) {
-        orbi.sneezeTimer -= dt; if (orbi.sneezeTimer <= 0) orbi.sneezePhase = 0;
-      }
-
-      if (orbi.peekStageTimer > 0) {
-        orbi.peekStageTimer -= dt;
-        orbi.peekHands.target = orbi.peekStageTimer > 0.7 ? 1 : 0;
-        if (orbi.peekStageTimer <= 0.7 && orbi.peekStageTimer + dt > 0.7) {
-          orbi.scaleX.val = 1.16; orbi.scaleY.val = 0.86; triggerExpression('happy', 1.4);
-          spawnParticle('sparkle', orbi.x.val - 40, orbi.y.val - orbi.r * 0.6, { char: '✦' });
-          spawnParticle('sparkle', orbi.x.val + 40, orbi.y.val - orbi.r * 0.6, { char: '✦' });
-        }
-      } else orbi.peekHands.target = 0;
-      orbi.peekHands.update(dt);
-
-      if (cfg.accessory === 'sunglasses') {
-        orbi.sunglasses.target = 1;
-      } else if (cfg.accessory === 'none') {
-        orbi.sunglasses.target = 0;
-      } else if (orbi.sunglassesTimer > 0) {
-        orbi.sunglassesTimer -= dt;
-        orbi.sunglasses.target = 1;
-      } else {
-        orbi.sunglasses.target = 0;
-      }
-      orbi.sunglasses.update(dt);
-
-      if (orbi.hideBehindSkyline > 0) {
-        orbi.hideBehindSkyline -= dt;
-        if (orbi.hideBehindSkyline > 1.8) orbi.targetYaw = 0.38;
-        else if (orbi.hideBehindSkyline > 0.4) orbi.targetYaw = -0.38;
-        else if (orbi.hideBehindSkyline <= 0) { orbi.y.impulse(-240); triggerExpression('happy', 1.5); }
-      }
-
-      const wearingHeadphones = !isSleeping && (routine.item === 'headphones' || cfg.accessory === 'headphones');
-      orbi.breathPhase += dt * (isSleeping ? 1.8 : (wearingHeadphones ? 8.5 : 3.2));
-      orbi.chewPhase += dt * 7.8;
-      orbi.dizzyAngle += dt * 11;
-      orbi.sleepBubblePhase += dt * 1.8;
-
-      const baseSpan = W > H ? Math.min(W * 0.34, H * 0.44) : Math.min(W, H) * 0.50;
-      const targetR = baseSpan * (isSleeping ? 0.40 : 0.50) * (Number(cfg.sizeScale) || 1.0);
-      orbi.r = damp(orbi.r, targetR, 6, dt);
-
-      const idleFloatY = isSleeping
-        ? Math.sin(orbi.breathPhase) * 3
-        : (wearingHeadphones ? Math.abs(Math.sin(time * 4.25)) * -10 : Math.sin(time * 2.3) * 7.5);
-
-      const skyToyPullX = holdingSkyToy ? (pointerX - W * 0.5) * 0.14 : 0;
-      const skyToyPullY = holdingSkyToy ? (pointerY - H * cfg.posY) * 0.1 : 0;
-
-      orbi.x.target = (isSleeping ? W * 0.74 : W * 0.5) + skyToyPullX + tiltParallaxX * 16;
-      if (orbi.hideBehindSkyline > 0 && !isSleeping) orbi.y.target = H * 0.86;
-      else orbi.y.target = (isSleeping ? H * 0.78 : H * (Number(cfg.posY) || 0.54)) + idleFloatY + skyToyPullY + orbi.chargeAmount * 22;
-      orbi.x.update(dt); orbi.y.update(dt);
-
-      const breathSquash = Math.sin(orbi.breathPhase) * 0.018;
-      if (orbi.sneezePhase !== 1) {
-        orbi.scaleX.target = 1 + breathSquash + orbi.chargeAmount * 0.22;
-        orbi.scaleY.target = 1 - breathSquash - orbi.chargeAmount * 0.22;
-      }
-      orbi.scaleX.update(dt); orbi.scaleY.update(dt);
-
-      if (!isSleeping && (routine.item === 'chai' || routine.item === 'coffee')) {
-        orbi.sipTimer -= dt;
-        if (orbi.sipTimer <= 0) { orbi.sipTimer = 7.5 + Math.random() * 5.5; orbi.sipProgress = 1; }
-      }
-      if (orbi.sipProgress > 0) orbi.sipProgress = Math.max(0, orbi.sipProgress - dt * 0.52);
-
-      let wiggleOffset = 0;
-      if (orbi.wiggleTimer > 0) { orbi.wiggleTimer -= dt; orbi.wigglePhase += dt * 24; wiggleOffset = Math.sin(orbi.wigglePhase) * 0.14; }
-
-      const sipCurve = Math.sin(orbi.sipProgress * Math.PI);
-      const vibingRoll = wearingHeadphones ? Math.sin(time * 4.25) * 0.08 : Math.sin(time * 1.35) * 0.035;
-      orbi.roll.target = (isSleeping ? -0.22 : vibingRoll) + wiggleOffset + tiltParallaxX * 0.08;
-      orbi.roll.update(dt); orbi.spin.update(dt);
-
-      if (orbi.lookTimer > 0) orbi.lookTimer -= dt;
-      else if (!isSleeping) {
-        orbi.targetYaw = damp(orbi.targetYaw, Math.sin(time * 0.62) * 0.18 + tiltParallaxX * 0.15, 2, dt);
-        orbi.targetPitch = damp(orbi.targetPitch, Math.cos(time * 0.45) * 0.11 - sipCurve * 0.16, 2, dt);
-        orbi.targetEyeX = damp(orbi.targetEyeX, Math.sin(time * 0.75) * 0.35, 2.5, dt);
-        orbi.targetEyeY = damp(orbi.targetEyeY, Math.cos(time * 0.55) * 0.22, 2.5, dt);
-      } else {
-        orbi.targetYaw = 0; orbi.targetPitch = 0.12; orbi.targetEyeX = 0; orbi.targetEyeY = 0;
-      }
-      orbi.yaw.target = orbi.targetYaw; orbi.pitch.target = orbi.targetPitch - sipCurve * 0.14;
-      orbi.eyeX.target = orbi.targetEyeX; orbi.eyeY.target = orbi.targetEyeY;
-      orbi.yaw.update(dt); orbi.pitch.update(dt); orbi.eyeX.update(dt); orbi.eyeY.update(dt);
-
-      orbi.blinkTimer -= dt;
-      if (orbi.blinkTimer <= 0 && !isSleeping) {
-        orbi.blink = 1;
-        if (orbi.blinkTimer <= -0.13) { orbi.blink = 0; orbi.blinkTimer = 2.1 + Math.random() * 2.9; }
-      } else if (!isSleeping) orbi.blink = damp(orbi.blink, 0, 18, dt);
-
-      if (orbi.exprTimer > 0) orbi.exprTimer -= dt;
-      if (orbi.sleepPeekTimer > 0) orbi.sleepPeekTimer -= dt;
-
-      orbi.autoActionTimer -= dt;
-      if (orbi.autoActionTimer <= 0 && orbi.exprTimer <= 0 && !visitor && !bounceStar && orbi.sneezePhase === 0 && orbi.hideBehindSkyline <= 0 && !isPointerDown) {
-        orbi.autoActionTimer = getEnergyDelay();
-        runAutonomousQuirk(routine, isSleeping);
-      }
-
-      if (!isSleeping && (routine.item === 'chai' || routine.item === 'coffee' || routine.item === 'food')) {
-        steamAcc += dt;
-        if (steamAcc > 0.42) { steamAcc = 0; spawnParticle('steam', orbi.x.val + (Math.random() - 0.5) * 14, orbi.y.val + orbi.r * 0.22); }
-      }
-      if (isSleeping) {
-        zzzAcc += dt;
-        if (zzzAcc > 1.2) { zzzAcc = 0; spawnParticle('zzz', orbi.x.val - orbi.r * 0.35, orbi.y.val - orbi.r * 0.65); }
-      }
-      if (wearingHeadphones) {
-        musicAcc += dt;
-        if (musicAcc > 1.25) { musicAcc = 0; spawnParticle('music', orbi.x.val + (Math.random() > 0.5 ? 1 : -1) * orbi.r * 0.85, orbi.y.val - orbi.r * 0.45); }
-      }
-
-      drawOrbi(routine, time);
-
-      if (bounceStar) {
-        ctx.save(); ctx.translate(bounceStar.x, bounceStar.y); ctx.rotate(bounceStar.rot);
-        ctx.fillStyle = '#FEF08A'; ctx.shadowColor = '#FACC15'; ctx.shadowBlur = 12;
-        ctx.font = '700 26px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText('★', 0, 0); ctx.restore();
-      }
-
-      drawSkyline(curNight, time);
-
-      for (let i = bubbles.length - 1; i >= 0; i--) {
-        const b = bubbles[i]; b.life += dt; b.y += b.vy * dt; b.x += (b.vx + Math.sin(time * 2.5 + b.phase) * 18) * dt;
-        if (b.life >= b.maxLife || b.y < -40) { bubbles.splice(i, 1); continue; }
-        const fade = b.life > b.maxLife - 1 ? (b.maxLife - b.life) : Math.min(1, b.life * 3);
-        ctx.save(); ctx.globalAlpha = fade * 0.85;
-        const bg = ctx.createRadialGradient(b.x - b.r * 0.3, b.y - b.r * 0.3, 2, b.x, b.y, b.r);
-        bg.addColorStop(0, 'rgba(255, 255, 255, 0.55)'); bg.addColorStop(0.5, 'rgba(186, 230, 253, 0.16)');
-        bg.addColorStop(0.85, 'rgba(244, 114, 182, 0.25)'); bg.addColorStop(1, 'rgba(255, 255, 255, 0.6)');
-        ctx.fillStyle = bg; ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)'; ctx.lineWidth = 1.4;
-        ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
-        ctx.beginPath(); ctx.arc(b.x - b.r * 0.34, b.y - b.r * 0.34, b.r * 0.2, 0, Math.PI * 2); ctx.fill();
-        ctx.restore();
-      }
-
-      for (let i = particles.length - 1; i >= 0; i--) {
-        const p = particles[i]; p.life += dt;
-        if (p.life >= p.maxLife) { particles.splice(i, 1); continue; }
-        p.x += (p.vx + Math.sin(time * 3 + p.phase) * 12) * dt; p.y += p.vy * dt;
-        ctx.save(); ctx.globalAlpha = Math.sin((p.life / p.maxLife) * Math.PI) * 0.92;
-        if (p.type === 'steam') { ctx.fillStyle = 'rgba(255, 255, 255, 0.55)'; ctx.beginPath(); ctx.arc(p.x, p.y, 4 + (p.life / p.maxLife) * 6.5, 0, Math.PI * 2); ctx.fill(); }
-        else if (p.type === 'zzz') { ctx.fillStyle = '#E0E7FF'; ctx.font = `700 ${Math.round(p.size)}px sans-serif`; ctx.fillText('Z', p.x, p.y); }
-        else if (p.type === 'heart') { ctx.fillStyle = '#FB7185'; ctx.font = `${Math.round(p.size)}px sans-serif`; ctx.fillText('♥', p.x, p.y); }
-        else if (p.type === 'music') { ctx.fillStyle = '#FEF08A'; ctx.font = `700 ${Math.round(p.size)}px sans-serif`; ctx.fillText(p.phase > 3 ? '♪' : '♫', p.x, p.y); }
-        else if (p.type === 'sparkle') { ctx.fillStyle = p.color || '#FEF08A'; ctx.font = `700 ${Math.round(p.size)}px sans-serif`; ctx.fillText(p.char || '✦', p.x, p.y); }
-        ctx.restore();
-      }
-
-      for (let i = ripples.length - 1; i >= 0; i--) {
-        const rp = ripples[i]; rp.r += 155 * dt; rp.alpha -= 1.4 * dt;
-        if (rp.alpha <= 0) { ripples.splice(i, 1); continue; }
-        ctx.save(); ctx.strokeStyle = `rgba(255, 255, 255, ${rp.alpha})`; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+        rafId = requestAnimationFrame(loop);
       }
 
       rafId = requestAnimationFrame(loop);
-    }
-
-    rafId = requestAnimationFrame(loop);
+    })();
   </script>
 </body>
 </html>
