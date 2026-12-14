@@ -9,6 +9,7 @@ import android.hardware.display.VirtualDisplay
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.service.wallpaper.WallpaperService
 import android.view.Choreographer
 import android.view.Display
@@ -41,7 +42,8 @@ class OrbiWallpaperService : WallpaperService() {
         private var lastSurfaceWidth = 0
         private var lastSurfaceHeight = 0
         private var isPageLoaded = false
-        private var lastRecoveryTime = 0L
+        private var lastRecoveryElapsed = 0L
+        private var lastVisibleElapsed = 0L
 
         private val frameCallback = object : Choreographer.FrameCallback {
             override fun doFrame(frameTimeNanos: Long) {
@@ -54,14 +56,22 @@ class OrbiWallpaperService : WallpaperService() {
             }
         }
 
-        // Checks ONLY if animation loop has genuinely frozen for >2.5s
         private val watchdogRunnable = Runnable {
             if (!isEngineVisible) return@Runnable
             val wv = webView
             val holder = surfaceHolder
-            if (wv == null) {
+            if (wv == null || holder == null || !holder.surface.isValid) {
                 triggerSafeRecovery(holder)
                 return@Runnable
+            }
+            if (!usingSoftwareFallback) {
+                val presInvalid = (presentation == null ||
+                    presentation?.isShowing != true ||
+                    virtualDisplay?.display?.isValid != true)
+                if (presInvalid) {
+                    triggerSafeRecovery(holder)
+                    return@Runnable
+                }
             }
             if (!isPageLoaded) return@Runnable
 
@@ -76,10 +86,10 @@ class OrbiWallpaperService : WallpaperService() {
         }
 
         private fun triggerSafeRecovery(holder: SurfaceHolder?) {
-            val now = System.currentTimeMillis()
-            if (now - lastRecoveryTime < 15_000L) return
-            lastRecoveryTime = now
-            if (holder != null && lastSurfaceWidth > 0 && lastSurfaceHeight > 0) {
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastRecoveryElapsed < 10_000L) return
+            lastRecoveryElapsed = now
+            if (holder != null && holder.surface.isValid && lastSurfaceWidth > 0 && lastSurfaceHeight > 0) {
                 setupRenderer(holder, lastSurfaceWidth, lastSurfaceHeight)
             }
         }
@@ -97,10 +107,25 @@ class OrbiWallpaperService : WallpaperService() {
             mainHandler.post { setupRenderer(holder, width, height) }
         }
 
+        override fun onSurfaceRedrawNeeded(holder: SurfaceHolder) {
+            super.onSurfaceRedrawNeeded(holder)
+            mainHandler.post {
+                val presBroken = !usingSoftwareFallback &&
+                    (presentation == null || presentation?.isShowing != true || virtualDisplay?.display?.isValid != true)
+                if (webView == null || presBroken) {
+                    if (holder.surface.isValid && lastSurfaceWidth > 0 && lastSurfaceHeight > 0) {
+                        setupRenderer(holder, lastSurfaceWidth, lastSurfaceHeight)
+                    }
+                } else {
+                    webView?.invalidate()
+                }
+            }
+        }
+
         @SuppressLint("SetJavaScriptEnabled")
         private fun setupRenderer(holder: SurfaceHolder, width: Int, height: Int) {
             teardownRenderer()
-            if (width <= 0 || height <= 0) return
+            if (width <= 0 || height <= 0 || !holder.surface.isValid) return
 
             isPageLoaded = false
             val wv = createOrbiWebView()
@@ -205,19 +230,30 @@ class OrbiWallpaperService : WallpaperService() {
             mainHandler.removeCallbacks(watchdogRunnable)
             mainHandler.post {
                 if (visible) {
+                    val now = SystemClock.elapsedRealtime()
+                    val idleDuration = if (lastVisibleElapsed > 0L) (now - lastVisibleElapsed) else 0L
+                    lastVisibleElapsed = now
+
                     val holder = surfaceHolder
-                    if (webView == null && holder != null && lastSurfaceWidth > 0 && lastSurfaceHeight > 0) {
-                        setupRenderer(holder, lastSurfaceWidth, lastSurfaceHeight)
+                    val presBroken = !usingSoftwareFallback &&
+                        (presentation == null || presentation?.isShowing != true || virtualDisplay?.display?.isValid != true)
+
+                    if (webView == null || presBroken || idleDuration > 3 * 60 * 60 * 1000L) {
+                        if (holder != null && holder.surface.isValid && lastSurfaceWidth > 0 && lastSurfaceHeight > 0) {
+                            setupRenderer(holder, lastSurfaceWidth, lastSurfaceHeight)
+                        }
                     } else {
                         webView?.onResume()
                         pushConfig()
                         setWebVisible(true)
+                        webView?.invalidate()
                         if (usingSoftwareFallback) {
                             Choreographer.getInstance().postFrameCallback(frameCallback)
                         }
-                        mainHandler.postDelayed(watchdogRunnable, 2800L)
+                        mainHandler.postDelayed(watchdogRunnable, 2200L)
                     }
                 } else {
+                    lastVisibleElapsed = SystemClock.elapsedRealtime()
                     setWebVisible(false)
                     webView?.onPause()
                     if (usingSoftwareFallback) {
@@ -309,4 +345,3 @@ class OrbiWallpaperService : WallpaperService() {
         }
     }
 }
-

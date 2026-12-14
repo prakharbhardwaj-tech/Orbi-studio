@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.app.WallpaperManager
 import android.content.ComponentName
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.os.Bundle
 import android.view.View
 import android.webkit.JavascriptInterface
@@ -13,6 +15,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
+import android.widget.ProgressBar
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
@@ -26,6 +29,10 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var previewWebView: WebView
     private lateinit var config: JSONObject
+
+    private var pendingRelease: OrbiUpdater.ReleaseInfo? = null
+    private var waitingForInstallPermission = false
+    private var installerWasLaunched = false
 
     private val petOptions = listOf(
         "orbi" to "🟡 Orbi",
@@ -110,6 +117,7 @@ class MainActivity : AppCompatActivity() {
         config = OrbiConfig.getSettingsObj(this)
         setupPreviewWebView()
         setupControls()
+        setupInAppUpdater()
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -143,6 +151,121 @@ class MainActivity : AppCompatActivity() {
             }
         }
         previewWebView.loadUrl(OrbiConfig.getTargetUrl(this))
+    }
+
+    private fun setupInAppUpdater() {
+        val tvVersion = findViewById<TextView>(R.id.tvVersionBadge)
+        val btnCheckUpdate = findViewById<TextView>(R.id.btnCheckUpdate)
+        val cardUpdate = findViewById<View>(R.id.cardUpdateBanner)
+        val tvUpdateTitle = findViewById<TextView>(R.id.tvUpdateTitle)
+        val tvUpdateVersionCompare = findViewById<TextView>(R.id.tvUpdateVersionCompare)
+        val tvUpdateNotes = findViewById<TextView>(R.id.tvUpdateNotes)
+        val progressUpdate = findViewById<ProgressBar>(R.id.progressUpdate)
+        val tvUpdateStatus = findViewById<TextView>(R.id.tvUpdateStatus)
+        val btnUpdateNow = findViewById<Button>(R.id.btnUpdateNow)
+        val btnUpdateLater = findViewById<TextView>(R.id.btnUpdateLater)
+
+        val currentVerName = OrbiUpdater.getCurrentVersionName(this)
+        tvVersion.text = "Installed: v$currentVerName"
+
+        if (OrbiUpdater.consumeJustUpdatedFlag(this)) {
+            Toast.makeText(
+                this,
+                "🎉 Successfully updated to ORBI v$currentVerName!",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+
+        fun runCheck(manual: Boolean) {
+            if (manual) {
+                btnCheckUpdate.text = "Checking..."
+            }
+            OrbiUpdater.checkForUpdate(this) { available, info, isOffline ->
+                val installedNow = OrbiUpdater.getCurrentVersionName(this)
+                tvVersion.text = "Installed: v$installedNow"
+
+                if (available && info != null) {
+                    pendingRelease = info
+                    btnCheckUpdate.text = "🔔 v${info.versionName}"
+                    tvUpdateTitle.text = "🚀 New Update Available"
+                    tvUpdateVersionCompare.text = "Installed: v$installedNow  →  New: v${info.versionName}"
+                    tvUpdateNotes.text = info.notes
+                    tvUpdateStatus.visibility = View.GONE
+                    progressUpdate.visibility = View.GONE
+                    btnUpdateNow.isEnabled = true
+                    btnUpdateNow.text = "Update Now"
+                    cardUpdate.visibility = View.VISIBLE
+                } else {
+                    btnCheckUpdate.text = if (isOffline) "🔄 Offline" else "✅ v$installedNow"
+                    if (manual) {
+                        val msg = if (isOffline) {
+                            "You are offline — ORBI wallpaper continues normally! Check again when online."
+                        } else {
+                            "Verified: Installed v$installedNow is the latest version ✅"
+                        }
+                        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+
+        btnCheckUpdate.setOnClickListener { runCheck(manual = true) }
+
+        btnUpdateLater.setOnClickListener {
+            cardUpdate.visibility = View.GONE
+            pendingRelease?.let {
+                btnCheckUpdate.text = "🔔 Update v${it.versionName}"
+            }
+        }
+
+        btnUpdateNow.setOnClickListener {
+            val rel = pendingRelease ?: return@setOnClickListener
+            startApkDownloadFlow(rel)
+        }
+
+        runCheck(manual = false)
+    }
+
+    private fun startApkDownloadFlow(rel: OrbiUpdater.ReleaseInfo) {
+        val progressUpdate = findViewById<ProgressBar>(R.id.progressUpdate)
+        val tvUpdateStatus = findViewById<TextView>(R.id.tvUpdateStatus)
+        val btnUpdateNow = findViewById<Button>(R.id.btnUpdateNow)
+
+        if (!OrbiUpdater.canInstallPackages(this)) {
+            waitingForInstallPermission = true
+            Toast.makeText(
+                this,
+                "Allow 'Install unknown apps' once so ORBI can self-update",
+                Toast.LENGTH_LONG
+            ).show()
+            OrbiUpdater.openInstallPermissionSettings(this)
+            return
+        }
+
+        installerWasLaunched = false
+        btnUpdateNow.isEnabled = false
+        btnUpdateNow.text = "Downloading..."
+        progressUpdate.visibility = View.VISIBLE
+        progressUpdate.progress = 0
+        tvUpdateStatus.visibility = View.VISIBLE
+        tvUpdateStatus.text = "Connecting..."
+
+        OrbiUpdater.downloadAndInstallApk(
+            activity = this,
+            apkUrl = rel.apkUrl,
+            onProgress = { pct, status ->
+                progressUpdate.progress = pct
+                tvUpdateStatus.text = status
+            },
+            onInstallerLaunched = {
+                installerWasLaunched = true
+            },
+            onError = { err ->
+                btnUpdateNow.isEnabled = true
+                btnUpdateNow.text = "Retry Update"
+                tvUpdateStatus.text = "Update paused: $err"
+            }
+        )
     }
 
     private fun setupControls() {
@@ -241,11 +364,29 @@ class MainActivity : AppCompatActivity() {
         onSelect: (String) -> Unit
     ) {
         group.removeAllViews()
+        val bgStates = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(Color.parseColor("#2A3B6E"), Color.parseColor("#131C36"))
+        )
+        val strokeStates = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(Color.parseColor("#FFD43B"), Color.parseColor("#24335C"))
+        )
+        val textStates = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(Color.parseColor("#FFD43B"), Color.parseColor("#E2E8F0"))
+        )
+
         items.forEach { (key, label) ->
             val chip = Chip(this).apply {
                 text = label
                 isCheckable = true
                 isChecked = (key == selectedKey)
+                chipBackgroundColor = bgStates
+                chipStrokeColor = strokeStates
+                chipStrokeWidth = 2.5f
+                setTextColor(textStates)
+                checkedIcon = null
                 setOnClickListener { onSelect(key) }
             }
             group.addView(chip)
@@ -276,7 +417,11 @@ class MainActivity : AppCompatActivity() {
             try {
                 startActivity(Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER))
             } catch (_: Exception) {
-                Toast.makeText(this, "Long-press Home Screen → Wallpapers → Live Wallpapers → ORBI", Toast.LENGTH_LONG).show()
+                Toast.makeText(
+                    this,
+                    "Long-press Home Screen → Wallpapers → Live Wallpapers → ORBI",
+                    Toast.LENGTH_LONG
+                ).show()
             }
         }
     }
@@ -299,6 +444,27 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         previewWebView.onResume()
         previewWebView.evaluateJavascript("window.orbiSetVisible && window.orbiSetVisible(true);", null)
+
+        if (waitingForInstallPermission && OrbiUpdater.canInstallPackages(this)) {
+            waitingForInstallPermission = false
+            pendingRelease?.let { startApkDownloadFlow(it) }
+            return
+        }
+
+        val rel = pendingRelease
+        if (installerWasLaunched && rel != null) {
+            installerWasLaunched = false
+            val actualCode = OrbiUpdater.getCurrentVersionCode(this)
+            val actualName = OrbiUpdater.getCurrentVersionName(this)
+            if (actualCode < rel.versionCode) {
+                val btnUpdateNow = findViewById<Button>(R.id.btnUpdateNow)
+                btnUpdateNow.isEnabled = true
+                btnUpdateNow.text = "Finish Installing v${rel.versionName}"
+                val tvUpdateStatus = findViewById<TextView>(R.id.tvUpdateStatus)
+                tvUpdateStatus.visibility = View.VISIBLE
+                tvUpdateStatus.text = "⚠️ Install not finished — Still on v$actualName. Tap above to complete."
+            }
+        }
     }
 
     override fun onPause() {

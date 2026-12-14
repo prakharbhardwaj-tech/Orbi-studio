@@ -7,8 +7,9 @@ import org.json.JSONObject
 object OrbiConfig {
     const val PREFS_NAME = "orbi_prefs_v4"
     const val KEY_CONFIG_JSON = "config_json"
+    const val KEY_LAST_SEEN_VERSION_CODE = "last_seen_version_code"
 
-    // Private Cloud Endpoint (Controlled exclusively via your GitHub + Cloudflare)
+    // Private Cloud Endpoint (Synced directly from your GitHub + Cloudflare Worker)
     const val LIVE_CLOUD_URL = "https://orbi-studio.prakharbhardwajboss.workers.dev"
     const val OFFLINE_ASSET_URL = "file:///android_asset/orbi/index.html"
 
