@@ -15,11 +15,12 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
-import android.widget.ProgressBar
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.switchmaterial.SwitchMaterial
@@ -31,8 +32,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var config: JSONObject
 
     private var pendingRelease: OrbiUpdater.ReleaseInfo? = null
-    private var waitingForInstallPermission = false
-    private var installerWasLaunched = false
+    private var downloadStartedExternally = false
 
     private val petOptions = listOf(
         "orbi" to "🟡 Orbi",
@@ -113,6 +113,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        applySystemInsets()
 
         config = OrbiConfig.getSettingsObj(this)
         setupPreviewWebView()
@@ -120,10 +121,37 @@ class MainActivity : AppCompatActivity() {
         setupInAppUpdater()
     }
 
+    private fun applySystemInsets() {
+        val topBar = findViewById<View>(R.id.topBar)
+        val bottomDock = findViewById<View>(R.id.bottomDock)
+        val baseTopPad = topBar.paddingTop
+        val baseBottomPad = bottomDock.paddingBottom
+
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.rootContainer)) { _, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            topBar.setPadding(
+                topBar.paddingLeft,
+                baseTopPad + bars.top,
+                topBar.paddingRight,
+                topBar.paddingBottom
+            )
+            bottomDock.setPadding(
+                bottomDock.paddingLeft,
+                bottomDock.paddingTop,
+                bottomDock.paddingRight,
+                baseBottomPad + bars.bottom
+            )
+            insets
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun setupPreviewWebView() {
         previewWebView = findViewById(R.id.previewWebView)
         previewWebView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        previewWebView.isVerticalScrollBarEnabled = false
+        previewWebView.isHorizontalScrollBarEnabled = false
+        previewWebView.overScrollMode = View.OVER_SCROLL_NEVER
         previewWebView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -160,7 +188,6 @@ class MainActivity : AppCompatActivity() {
         val tvUpdateTitle = findViewById<TextView>(R.id.tvUpdateTitle)
         val tvUpdateVersionCompare = findViewById<TextView>(R.id.tvUpdateVersionCompare)
         val tvUpdateNotes = findViewById<TextView>(R.id.tvUpdateNotes)
-        val progressUpdate = findViewById<ProgressBar>(R.id.progressUpdate)
         val tvUpdateStatus = findViewById<TextView>(R.id.tvUpdateStatus)
         val btnUpdateNow = findViewById<Button>(R.id.btnUpdateNow)
         val btnUpdateLater = findViewById<TextView>(R.id.btnUpdateLater)
@@ -191,7 +218,6 @@ class MainActivity : AppCompatActivity() {
                     tvUpdateVersionCompare.text = "Installed: v$installedNow  →  New: v${info.versionName}"
                     tvUpdateNotes.text = info.notes
                     tvUpdateStatus.visibility = View.GONE
-                    progressUpdate.visibility = View.GONE
                     btnUpdateNow.isEnabled = true
                     btnUpdateNow.text = "Update Now"
                     cardUpdate.visibility = View.VISIBLE
@@ -220,52 +246,19 @@ class MainActivity : AppCompatActivity() {
 
         btnUpdateNow.setOnClickListener {
             val rel = pendingRelease ?: return@setOnClickListener
-            startApkDownloadFlow(rel)
+            val opened = OrbiUpdater.openExternalUpdateDownload(this, rel.apkUrl)
+            if (opened) {
+                downloadStartedExternally = true
+                tvUpdateStatus.visibility = View.VISIBLE
+                tvUpdateStatus.text = "⬇️ Downloading v${rel.versionName} in browser — tap notification once finished to install."
+                btnUpdateNow.text = "Download Again"
+            } else {
+                tvUpdateStatus.visibility = View.VISIBLE
+                tvUpdateStatus.text = "Unable to open browser. Please check internet connection."
+            }
         }
 
         runCheck(manual = false)
-    }
-
-    private fun startApkDownloadFlow(rel: OrbiUpdater.ReleaseInfo) {
-        val progressUpdate = findViewById<ProgressBar>(R.id.progressUpdate)
-        val tvUpdateStatus = findViewById<TextView>(R.id.tvUpdateStatus)
-        val btnUpdateNow = findViewById<Button>(R.id.btnUpdateNow)
-
-        if (!OrbiUpdater.canInstallPackages(this)) {
-            waitingForInstallPermission = true
-            Toast.makeText(
-                this,
-                "Allow 'Install unknown apps' once so ORBI can self-update",
-                Toast.LENGTH_LONG
-            ).show()
-            OrbiUpdater.openInstallPermissionSettings(this)
-            return
-        }
-
-        installerWasLaunched = false
-        btnUpdateNow.isEnabled = false
-        btnUpdateNow.text = "Downloading..."
-        progressUpdate.visibility = View.VISIBLE
-        progressUpdate.progress = 0
-        tvUpdateStatus.visibility = View.VISIBLE
-        tvUpdateStatus.text = "Connecting..."
-
-        OrbiUpdater.downloadAndInstallApk(
-            activity = this,
-            apkUrl = rel.apkUrl,
-            onProgress = { pct, status ->
-                progressUpdate.progress = pct
-                tvUpdateStatus.text = status
-            },
-            onInstallerLaunched = {
-                installerWasLaunched = true
-            },
-            onError = { err ->
-                btnUpdateNow.isEnabled = true
-                btnUpdateNow.text = "Retry Update"
-                tvUpdateStatus.text = "Update paused: $err"
-            }
-        )
     }
 
     private fun setupControls() {
@@ -445,24 +438,15 @@ class MainActivity : AppCompatActivity() {
         previewWebView.onResume()
         previewWebView.evaluateJavascript("window.orbiSetVisible && window.orbiSetVisible(true);", null)
 
-        if (waitingForInstallPermission && OrbiUpdater.canInstallPackages(this)) {
-            waitingForInstallPermission = false
-            pendingRelease?.let { startApkDownloadFlow(it) }
-            return
-        }
-
         val rel = pendingRelease
-        if (installerWasLaunched && rel != null) {
-            installerWasLaunched = false
+        if (downloadStartedExternally && rel != null) {
             val actualCode = OrbiUpdater.getCurrentVersionCode(this)
             val actualName = OrbiUpdater.getCurrentVersionName(this)
             if (actualCode < rel.versionCode) {
-                val btnUpdateNow = findViewById<Button>(R.id.btnUpdateNow)
-                btnUpdateNow.isEnabled = true
-                btnUpdateNow.text = "Finish Installing v${rel.versionName}"
-                val tvUpdateStatus = findViewById<TextView>(R.id.tvUpdateStatus)
-                tvUpdateStatus.visibility = View.VISIBLE
-                tvUpdateStatus.text = "⚠️ Install not finished — Still on v$actualName. Tap above to complete."
+                findViewById<TextView>(R.id.tvUpdateStatus).apply {
+                    visibility = View.VISIBLE
+                    text = "ℹ️ Still on v$actualName — open your browser Downloads to install v${rel.versionName}."
+                }
             }
         }
     }

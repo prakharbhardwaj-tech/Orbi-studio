@@ -38,20 +38,17 @@ class OrbiWallpaperService : WallpaperService() {
         private var presentation: OrbiPresentation? = null
         private var usingSoftwareFallback = false
         private var isEngineVisible = false
-        private var lastFrameNanos = 0L
         private var lastSurfaceWidth = 0
         private var lastSurfaceHeight = 0
         private var isPageLoaded = false
         private var lastRecoveryElapsed = 0L
         private var lastVisibleElapsed = 0L
 
+        // Unthrottled Choreographer callback matching native display VSync (60Hz / 90Hz / 120Hz / 144Hz / 165Hz)
         private val frameCallback = object : Choreographer.FrameCallback {
             override fun doFrame(frameTimeNanos: Long) {
                 if (!usingSoftwareFallback || !isEngineVisible) return
-                if (frameTimeNanos - lastFrameNanos >= 16_000_000L) {
-                    lastFrameNanos = frameTimeNanos
-                    drawSoftwareFrame()
-                }
+                drawSoftwareFrame()
                 Choreographer.getInstance().postFrameCallback(this)
             }
         }
@@ -141,7 +138,8 @@ class OrbiWallpaperService : WallpaperService() {
                     height,
                     dpi,
                     holder.surface,
-                    DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY
+                    DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY or
+                        DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION
                 ) ?: throw IllegalStateException("VirtualDisplay unavailable")
                 val disp = vd.display ?: throw IllegalStateException("Display unavailable")
                 val pres = OrbiPresentation(this@OrbiWallpaperService, disp, wv)
@@ -168,6 +166,9 @@ class OrbiWallpaperService : WallpaperService() {
         private fun createOrbiWebView(): WebView {
             return WebView(this@OrbiWallpaperService).apply {
                 setBackgroundColor(0xFF070B19.toInt())
+                isVerticalScrollBarEnabled = false
+                isHorizontalScrollBarEnabled = false
+                overScrollMode = View.OVER_SCROLL_NEVER
                 settings.apply {
                     javaScriptEnabled = true
                     domStorageEnabled = true
@@ -238,7 +239,7 @@ class OrbiWallpaperService : WallpaperService() {
                     val presBroken = !usingSoftwareFallback &&
                         (presentation == null || presentation?.isShowing != true || virtualDisplay?.display?.isValid != true)
 
-                    if (webView == null || presBroken || idleDuration > 3 * 60 * 60 * 1000L) {
+                    if (webView == null || presBroken || idleDuration > 6 * 60 * 60 * 1000L) {
                         if (holder != null && holder.surface.isValid && lastSurfaceWidth > 0 && lastSurfaceHeight > 0) {
                             setupRenderer(holder, lastSurfaceWidth, lastSurfaceHeight)
                         }

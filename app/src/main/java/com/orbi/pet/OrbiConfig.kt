@@ -9,7 +9,6 @@ object OrbiConfig {
     const val KEY_CONFIG_JSON = "config_json"
     const val KEY_LAST_SEEN_VERSION_CODE = "last_seen_version_code"
 
-    // Private Cloud Endpoint (Synced directly from your GitHub + Cloudflare Worker)
     const val LIVE_CLOUD_URL = "https://orbi-studio.prakharbhardwajboss.workers.dev"
     const val OFFLINE_ASSET_URL = "file:///android_asset/orbi/index.html"
 
