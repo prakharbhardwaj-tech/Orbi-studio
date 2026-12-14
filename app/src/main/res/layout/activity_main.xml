@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/rootContainer"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#070B19">
@@ -47,7 +48,7 @@
                     android:background="#172347"
                     android:paddingHorizontal="8dp"
                     android:paddingVertical="2dp"
-                    android:text="Installed: v4.2.1"
+                    android:text="Installed: v4.3.0"
                     android:textColor="#38BDF8"
                     android:textSize="11sp"
                     android:textStyle="bold" />
@@ -128,7 +129,7 @@
                         android:background="#0D1630"
                         android:paddingHorizontal="8dp"
                         android:paddingVertical="3dp"
-                        android:text="Installed: v4.2.1  →  New: v4.3.0"
+                        android:text="Installed: v4.3.0  →  New: v4.4.0"
                         android:textColor="#38BDF8"
                         android:textSize="11sp"
                         android:textStyle="bold" />
@@ -143,22 +144,11 @@
                         android:textColor="#D6E2FF"
                         android:textSize="13sp" />
 
-                    <ProgressBar
-                        android:id="@+id/progressUpdate"
-                        style="?android:attr/progressBarStyleHorizontal"
-                        android:layout_width="match_parent"
-                        android:layout_height="8dp"
-                        android:layout_marginTop="12dp"
-                        android:max="100"
-                        android:progress="0"
-                        android:progressTint="#FFD43B"
-                        android:visibility="gone" />
-
                     <TextView
                         android:id="@+id/tvUpdateStatus"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
+                        android:layout_marginTop="8dp"
                         android:textColor="#38BDF8"
                         android:textSize="12sp"
                         android:visibility="gone" />
@@ -555,6 +545,7 @@
     </androidx.core.widget.NestedScrollView>
 
     <FrameLayout
+        android:id="@+id/bottomDock"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:background="#E6070B19"
