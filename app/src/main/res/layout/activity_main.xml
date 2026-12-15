@@ -48,7 +48,7 @@
                     android:background="#172347"
                     android:paddingHorizontal="8dp"
                     android:paddingVertical="2dp"
-                    android:text="Installed: v4.3.0"
+                    android:text="Installed: v4.3.1"
                     android:textColor="#38BDF8"
                     android:textSize="11sp"
                     android:textStyle="bold" />
@@ -129,7 +129,7 @@
                         android:background="#0D1630"
                         android:paddingHorizontal="8dp"
                         android:paddingVertical="3dp"
-                        android:text="Installed: v4.3.0  →  New: v4.4.0"
+                        android:text="Installed: v4.3.1  →  New: v4.4.0"
                         android:textColor="#38BDF8"
                         android:textSize="11sp"
                         android:textStyle="bold" />
@@ -198,8 +198,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="match_parent">
 
-                    <WebView
-                        android:id="@+id/previewWebView"
+                    <com.orbi.pet.OrbiPreviewView
+                        android:id="@+id/previewStage"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent" />
 
