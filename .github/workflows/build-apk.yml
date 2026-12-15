@@ -21,6 +21,8 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
 
       - name: Decode ORBI Signing Keystore
         env:
@@ -32,7 +34,18 @@ jobs:
           ORBI_KEYSTORE_PASSWORD: ${{ secrets.ORBI_KEYSTORE_PASSWORD }}
           ORBI_KEY_ALIAS: ${{ secrets.ORBI_KEY_ALIAS }}
           ORBI_KEY_PASSWORD: ${{ secrets.ORBI_KEY_PASSWORD }}
-        run: chmod +x gradlew && ./gradlew assembleDebug
+        run: |
+          if [ ! -f settings.gradle.kts ] && [ ! -f settings.gradle ]; then
+            printf 'pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }\ndependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }\nrootProject.name = "ORBI"\ninclude(":app")\n' > settings.gradle.kts
+          fi
+          if [ ! -f gradle.properties ]; then
+            printf 'org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8\nandroid.useAndroidX=true\nkotlin.code.style=official\n' > gradle.properties
+          fi
+          if [ -f ./gradlew ]; then
+            chmod +x gradlew && ./gradlew assembleDebug
+          else
+            gradle assembleDebug
+          fi
 
       - name: Upload ORBI APK Artifact
         uses: actions/upload-artifact@v4
