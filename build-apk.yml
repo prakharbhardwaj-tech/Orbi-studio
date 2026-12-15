@@ -25,10 +25,7 @@ jobs:
       - name: Decode ORBI Signing Keystore
         env:
           ORBI_KEYSTORE_BASE64: ${{ secrets.ORBI_KEYSTORE_BASE64 }}
-        run: |
-          if [ -n "$ORBI_KEYSTORE_BASE64" ]; then
-            echo "$ORBI_KEYSTORE_BASE64" | base64 --decode > app/orbi-release.jks
-          fi
+        run: echo "$ORBI_KEYSTORE_BASE64" | base64 -d > app/orbi-release.jks
 
       - name: Build ORBI APK
         env:
