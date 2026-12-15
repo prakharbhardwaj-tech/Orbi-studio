@@ -33,15 +33,15 @@ object OrbiUpdater {
                 pInfo.versionCode
             }
         } catch (_: Exception) {
-            9
+            10
         }
     }
 
     fun getCurrentVersionName(context: Context): String {
         return try {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "4.3.0"
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "4.3.1"
         } catch (_: Exception) {
-            "4.3.0"
+            "4.3.1"
         }
     }
 

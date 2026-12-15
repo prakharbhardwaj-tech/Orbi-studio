@@ -1,6 +1,5 @@
 package com.orbi.pet
 
-import android.annotation.SuppressLint
 import android.app.WallpaperManager
 import android.content.ComponentName
 import android.content.Intent
@@ -8,12 +7,6 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.os.Bundle
 import android.view.View
-import android.webkit.JavascriptInterface
-import android.webkit.WebResourceError
-import android.webkit.WebResourceRequest
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.SeekBar
 import android.widget.TextView
@@ -28,7 +21,7 @@ import org.json.JSONObject
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var previewWebView: WebView
+    private lateinit var previewStage: OrbiPreviewView
     private lateinit var config: JSONObject
 
     private var pendingRelease: OrbiUpdater.ReleaseInfo? = null
@@ -109,14 +102,15 @@ class MainActivity : AppCompatActivity() {
         "hyper" to "⚡ Hyper"
     )
 
-    @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         applySystemInsets()
 
         config = OrbiConfig.getSettingsObj(this)
-        setupPreviewWebView()
+        previewStage = findViewById(R.id.previewStage)
+        previewStage.applyConfigJson(config.toString())
+
         setupControls()
         setupInAppUpdater()
     }
@@ -143,42 +137,6 @@ class MainActivity : AppCompatActivity() {
             )
             insets
         }
-    }
-
-    @SuppressLint("SetJavaScriptEnabled")
-    private fun setupPreviewWebView() {
-        previewWebView = findViewById(R.id.previewWebView)
-        previewWebView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
-        previewWebView.isVerticalScrollBarEnabled = false
-        previewWebView.isHorizontalScrollBarEnabled = false
-        previewWebView.overScrollMode = View.OVER_SCROLL_NEVER
-        previewWebView.settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            mediaPlaybackRequiresUserGesture = false
-            cacheMode = WebSettings.LOAD_DEFAULT
-        }
-        previewWebView.addJavascriptInterface(object {
-            @JavascriptInterface
-            fun getSettingsJson(): String = OrbiConfig.getSettingsJson(this@MainActivity)
-        }, "OrbiBridge")
-
-        previewWebView.webViewClient = object : WebViewClient() {
-            override fun onPageFinished(view: WebView?, url: String?) {
-                pushConfigToPreview()
-            }
-
-            override fun onReceivedError(
-                view: WebView?,
-                request: WebResourceRequest?,
-                error: WebResourceError?
-            ) {
-                if (request?.isForMainFrame == true && view?.url != OrbiConfig.OFFLINE_ASSET_URL) {
-                    view?.loadUrl(OrbiConfig.OFFLINE_ASSET_URL)
-                }
-            }
-        }
-        previewWebView.loadUrl(OrbiConfig.getTargetUrl(this))
     }
 
     private fun setupInAppUpdater() {
@@ -267,7 +225,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         findViewById<TextView>(R.id.btnPreviewCycle).setOnClickListener {
-            previewWebView.evaluateJavascript("window.orbiToggleDemo && window.orbiToggleDemo();", null)
+            previewStage.triggerDemoTrick()
         }
 
         populateChips(findViewById(R.id.chipGroupPet), petOptions, config.optString("petType", "orbi")) {
@@ -389,12 +347,7 @@ class MainActivity : AppCompatActivity() {
     private fun updateConfig(key: String, value: Any) {
         config.put(key, value)
         OrbiConfig.saveSettingsObj(this, config)
-        pushConfigToPreview()
-    }
-
-    private fun pushConfigToPreview() {
-        val quoted = JSONObject.quote(config.toString())
-        previewWebView.evaluateJavascript("window.applyOrbiConfig && window.applyOrbiConfig($quoted);", null)
+        previewStage.applyConfigJson(config.toString())
     }
 
     private fun openLiveWallpaperPicker() {
@@ -435,8 +388,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        previewWebView.onResume()
-        previewWebView.evaluateJavascript("window.orbiSetVisible && window.orbiSetVisible(true);", null)
+        previewStage.setPreviewActive(true)
 
         val rel = pendingRelease
         if (downloadStartedExternally && rel != null) {
@@ -452,13 +404,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
-        previewWebView.evaluateJavascript("window.orbiSetVisible && window.orbiSetVisible(false);", null)
-        previewWebView.onPause()
+        previewStage.setPreviewActive(false)
         super.onPause()
-    }
-
-    override fun onDestroy() {
-        previewWebView.destroy()
-        super.onDestroy()
     }
 }
