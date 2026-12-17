@@ -24,10 +24,20 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Decode ORBI Signing Keystore
+      - name: Verify Secrets and Decode Keystore
         env:
           ORBI_KEYSTORE_BASE64: ${{ secrets.ORBI_KEYSTORE_BASE64 }}
-        run: printf '%s' "$ORBI_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > app/orbi-release.jks
+          ORBI_KEYSTORE_PASSWORD: ${{ secrets.ORBI_KEYSTORE_PASSWORD }}
+          ORBI_KEY_ALIAS: ${{ secrets.ORBI_KEY_ALIAS }}
+          ORBI_KEY_PASSWORD: ${{ secrets.ORBI_KEY_PASSWORD }}
+        run: |
+          CLEAN_B64="$(printf '%s' "$ORBI_KEYSTORE_BASE64" | tr -d '[:space:]')"
+          CLEAN_STOREPASS="$(printf '%s' "$ORBI_KEYSTORE_PASSWORD" | tr -d '[:space:]')"
+          CLEAN_ALIAS="$(printf '%s' "$ORBI_KEY_ALIAS" | tr -d '[:space:]')"
+          CLEAN_KEYPASS="$(printf '%s' "$ORBI_KEY_PASSWORD" | tr -d '[:space:]')"
+          echo "Lengths -> BASE64:${#CLEAN_B64} STOREPASS:${#CLEAN_STOREPASS} ALIAS:${#CLEAN_ALIAS} KEYPASS:${#CLEAN_KEYPASS}"
+          printf '%s' "$CLEAN_B64" | base64 -d > app/orbi-release.jks
+          keytool -list -keystore app/orbi-release.jks -alias "$CLEAN_ALIAS" -storepass "$CLEAN_STOREPASS"
 
       - name: Build ORBI APK
         env:
@@ -35,21 +45,19 @@ jobs:
           ORBI_KEY_ALIAS: ${{ secrets.ORBI_KEY_ALIAS }}
           ORBI_KEY_PASSWORD: ${{ secrets.ORBI_KEY_PASSWORD }}
         run: |
+          export ORBI_KEYSTORE_PASSWORD="$(printf '%s' "$ORBI_KEYSTORE_PASSWORD" | tr -d '[:space:]')"
+          export ORBI_KEY_ALIAS="$(printf '%s' "$ORBI_KEY_ALIAS" | tr -d '[:space:]')"
+          export ORBI_KEY_PASSWORD="$(printf '%s' "$ORBI_KEY_PASSWORD" | tr -d '[:space:]')"
           if [ ! -f settings.gradle.kts ] && [ ! -f settings.gradle ]; then
             printf 'pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }\ndependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }\nrootProject.name = "ORBI"\ninclude(":app")\n' > settings.gradle.kts
           fi
           if [ ! -f gradle.properties ]; then
-            printf 'org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8\nandroid.useAndroidX=true\nkotlin.code.style=official\n' > gradle.properties
+            printf 'org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8\nandroid.useAndroidX=true\nkotlin.code.style=official\nandroid.nonTransitiveRClass=true\n' > gradle.properties
           fi
-          if [ -f ./gradlew ]; then
-            chmod +x gradlew && ./gradlew assembleDebug
-          else
-            gradle assembleDebug
-          fi
+          gradle assembleDebug
 
       - name: Upload ORBI APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: ORBI-APK
           path: app/build/outputs/apk/debug/app-debug.apk
-          
