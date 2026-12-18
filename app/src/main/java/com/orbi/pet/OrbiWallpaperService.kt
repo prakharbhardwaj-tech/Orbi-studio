@@ -1,9 +1,9 @@
 package com.orbi.pet
 
 import android.content.SharedPreferences
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.service.wallpaper.WallpaperService
 import android.view.Choreographer
 import android.view.MotionEvent
@@ -20,8 +20,22 @@ class OrbiWallpaperService : WallpaperService() {
         private val mainHandler = Handler(Looper.getMainLooper())
         private val audioEngine = OrbiAudioEngine()
         private val renderer = OrbiRenderer(audioEngine)
-        private var isEngineVisible = false
-        private var hasValidSurface = false
+
+        @Volatile private var isEngineVisible = false
+        @Volatile private var hasValidSurface = false
+        @Volatile private var lastDrawElapsedMs = 0L
+
+        private val watchdogRunnable = object : Runnable {
+            override fun run() {
+                if (!isEngineVisible) return
+                val stalledMs = SystemClock.elapsedRealtime() - lastDrawElapsedMs
+                if (hasValidSurface && stalledMs > 1200L) {
+                    drawSingleFrame(System.nanoTime())
+                    startVSyncLoop()
+                }
+                mainHandler.postDelayed(this, 1500L)
+            }
+        }
 
         override fun onCreate(surfaceHolder: SurfaceHolder?) {
             super.onCreate(surfaceHolder)
@@ -40,6 +54,7 @@ class OrbiWallpaperService : WallpaperService() {
             drawSingleFrame(System.nanoTime())
             if (isEngineVisible) {
                 startVSyncLoop()
+                startWatchdog()
             }
         }
 
@@ -60,10 +75,13 @@ class OrbiWallpaperService : WallpaperService() {
             isEngineVisible = visible
             renderer.setVisible(visible)
             if (visible) {
+                lastDrawElapsedMs = SystemClock.elapsedRealtime()
                 drawSingleFrame(System.nanoTime())
                 startVSyncLoop()
+                startWatchdog()
             } else {
                 stopVSyncLoop()
+                stopWatchdog()
             }
         }
 
@@ -76,6 +94,15 @@ class OrbiWallpaperService : WallpaperService() {
             Choreographer.getInstance().removeFrameCallback(this)
         }
 
+        private fun startWatchdog() {
+            mainHandler.removeCallbacks(watchdogRunnable)
+            mainHandler.postDelayed(watchdogRunnable, 1500L)
+        }
+
+        private fun stopWatchdog() {
+            mainHandler.removeCallbacks(watchdogRunnable)
+        }
+
         override fun doFrame(frameTimeNanos: Long) {
             if (!isEngineVisible || !hasValidSurface) return
             drawSingleFrame(frameTimeNanos)
@@ -84,14 +111,11 @@ class OrbiWallpaperService : WallpaperService() {
 
         private fun drawSingleFrame(frameTimeNanos: Long) {
             val holder = surfaceHolder ?: return
-            if (!holder.surface.isValid) return
+            val surface = holder.surface ?: return
+            if (!surface.isValid) return
 
             val canvas = try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    holder.lockHardwareCanvas()
-                } else {
-                    holder.lockCanvas()
-                }
+                holder.lockHardwareCanvas()
             } catch (_: Exception) {
                 try {
                     holder.lockCanvas()
@@ -103,6 +127,8 @@ class OrbiWallpaperService : WallpaperService() {
             if (canvas != null) {
                 try {
                     renderer.renderFrame(canvas, frameTimeNanos)
+                    lastDrawElapsedMs = SystemClock.elapsedRealtime()
+                } catch (_: Exception) {
                 } finally {
                     try {
                         holder.unlockCanvasAndPost(canvas)
@@ -135,6 +161,7 @@ class OrbiWallpaperService : WallpaperService() {
         override fun onSurfaceDestroyed(holder: SurfaceHolder) {
             hasValidSurface = false
             stopVSyncLoop()
+            stopWatchdog()
             super.onSurfaceDestroyed(holder)
         }
 
@@ -142,6 +169,7 @@ class OrbiWallpaperService : WallpaperService() {
             isEngineVisible = false
             hasValidSurface = false
             stopVSyncLoop()
+            stopWatchdog()
             OrbiConfig.prefs(this@OrbiWallpaperService).unregisterOnSharedPreferenceChangeListener(this)
             audioEngine.release()
             super.onDestroy()

@@ -10,25 +10,32 @@ object OrbiConfig {
     const val KEY_LAST_SEEN_VERSION_CODE = "last_seen_version_code"
 
     const val LIVE_CLOUD_URL = "https://orbi-studio.prakharbhardwajboss.workers.dev"
-    const val OFFLINE_ASSET_URL = "file:///android_asset/orbi/index.html"
 
     fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    fun getTargetUrl(context: Context? = null): String = LIVE_CLOUD_URL
-
     fun getSettingsJson(context: Context): String {
-        val saved = prefs(context).getString(KEY_CONFIG_JSON, null)
-        if (!saved.isNullOrBlank()) return saved
-        return defaultJson().toString()
+        val obj = getSettingsObj(context)
+        return obj.toString()
     }
 
     fun getSettingsObj(context: Context): JSONObject {
-        return try {
-            JSONObject(getSettingsJson(context))
-        } catch (_: Exception) {
+        val saved = prefs(context).getString(KEY_CONFIG_JSON, null)
+        val obj = if (!saved.isNullOrBlank()) {
+            try {
+                JSONObject(saved)
+            } catch (_: Exception) {
+                defaultJson()
+            }
+        } else {
             defaultJson()
         }
+
+        // Smooth migration: Owl removed in v4.3.5 (moved to future Birds pack)
+        if (obj.optString("petType", "orbi") == "owl") {
+            obj.put("petType", "bird")
+        }
+        return obj
     }
 
     fun saveSettingsObj(context: Context, obj: JSONObject) {
@@ -48,8 +55,6 @@ object OrbiConfig {
         put("wakeHour", 6)
         put("energy", "normal")
         put("showSkyline", true)
-        put("sfxEnabled", true)
-        put("sfxVolume", 0.75)
         put("musicMode", "off")
         put("musicVolume", 0.45)
     }

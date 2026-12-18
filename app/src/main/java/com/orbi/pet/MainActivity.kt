@@ -5,7 +5,9 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.view.View
 import android.widget.Button
 import android.widget.SeekBar
@@ -16,6 +18,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.switchmaterial.SwitchMaterial
 import org.json.JSONObject
 
@@ -27,18 +30,18 @@ class MainActivity : AppCompatActivity() {
     private var pendingRelease: OrbiUpdater.ReleaseInfo? = null
     private var downloadStartedExternally = false
 
+    // 11 distinct companions — Owl moved to future Birds variety pack!
     private val petOptions = listOf(
         "orbi" to "🟡 Orbi",
         "dog" to "🐶 Doggy",
         "cat" to "🐱 Kitty",
-        "bird" to "🐥 Bird",
+        "bird" to "🐦 Bird",
         "bunny" to "🐰 Bunny",
         "panda" to "🐼 Panda",
         "fox" to "🦊 Fox",
         "bear" to "🐻 Bear",
         "frog" to "🐸 Frog",
         "penguin" to "🐧 Penguin",
-        "owl" to "🦉 Owl",
         "alien" to "👾 Alien"
     )
 
@@ -80,8 +83,8 @@ class MainActivity : AppCompatActivity() {
 
     private val musicOptions = listOf(
         "off" to "🔇 Off",
-        "lofi" to "🎹 Lo-Fi",
         "rain" to "🌧️ Rain",
+        "lofi" to "🎹 Lo-Fi",
         "crickets" to "🦗 Night",
         "musicbox" to "🎵 Chimes"
     )
@@ -111,6 +114,10 @@ class MainActivity : AppCompatActivity() {
         previewStage = findViewById(R.id.previewStage)
         previewStage.applyConfigJson(config.toString())
 
+        findViewById<View>(R.id.btnHelp).setOnClickListener {
+            showHelpDialog()
+        }
+
         setupControls()
         setupInAppUpdater()
     }
@@ -139,6 +146,49 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun showHelpDialog() {
+        val helpMessage = """
+            🛠️ Troubleshooting (Agar Wallpaper Kabhi Ruke Ya Glitch Kare):
+
+            1. Sabse Aasaan & Best Fix — Restart Phone:
+               Ek baar Power Off / Restart karne se graphics memory refresh hoti hai aur ORBI bilkul smooth wapas chal padta hai.
+
+            2. Dobara Wallpaper Set Karein:
+               Neeche peela "Set ORBI as Live Wallpaper" button ek baar phir se dabayein.
+
+            3. Battery Saver Se Chhoot (Ek Baar ki Setting):
+               Vivo, Oppo, Realme, Xiaomi, Samsung, Motorola phones background mein live wallpaper rok sakte hain. Neeche "App Battery Settings" kholkar Battery -> Unrestricted / No Restrictions chunein.
+
+            ─────────────────────
+
+            🎮 Touch Controls:
+            • Single Tap: Elastic bounce & naya expression
+            • Double Tap: 360° Backflip sparkle trick
+            • Touch & Rub: Screen par ungli pherne se hearts
+            • Ambient Music: Home Screen par chalta hai aur doosre apps (YouTube, calls) ke andar apne-aap pause ho jaata hai.
+        """.trimIndent()
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle("? Help & Troubleshooting")
+            .setMessage(helpMessage)
+            .setNeutralButton("App Battery Settings") { _, _ ->
+                try {
+                    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = Uri.parse("package:$packageName")
+                    }
+                    startActivity(intent)
+                } catch (_: Exception) {
+                    Toast.makeText(
+                        this,
+                        "Settings → Apps → ORBI → Battery → Unrestricted",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+            .setPositiveButton("Got It", null)
+            .show()
+    }
+
     private fun setupInAppUpdater() {
         val tvVersion = findViewById<TextView>(R.id.tvVersionBadge)
         val btnCheckUpdate = findViewById<TextView>(R.id.btnCheckUpdate)
@@ -151,12 +201,12 @@ class MainActivity : AppCompatActivity() {
         val btnUpdateLater = findViewById<TextView>(R.id.btnUpdateLater)
 
         val currentVerName = OrbiUpdater.getCurrentVersionName(this)
-        tvVersion.text = "Installed: v$currentVerName"
+        tvVersion.text = "v$currentVerName"
 
         if (OrbiUpdater.consumeJustUpdatedFlag(this)) {
             Toast.makeText(
                 this,
-                "🎉 Successfully updated to ORBI v$currentVerName!",
+                "🎉 Updated to ORBI v$currentVerName!",
                 Toast.LENGTH_LONG
             ).show()
         }
@@ -167,7 +217,7 @@ class MainActivity : AppCompatActivity() {
             }
             OrbiUpdater.checkForUpdate(this) { available, info, isOffline ->
                 val installedNow = OrbiUpdater.getCurrentVersionName(this)
-                tvVersion.text = "Installed: v$installedNow"
+                tvVersion.text = "v$installedNow"
 
                 if (available && info != null) {
                     pendingRelease = info
@@ -180,12 +230,12 @@ class MainActivity : AppCompatActivity() {
                     btnUpdateNow.text = "Update Now"
                     cardUpdate.visibility = View.VISIBLE
                 } else {
-                    btnCheckUpdate.text = if (isOffline) "🔄 Offline" else "✅ v$installedNow"
+                    btnCheckUpdate.text = if (isOffline) "🔄 Update" else "✅ Up to date"
                     if (manual) {
                         val msg = if (isOffline) {
-                            "You are offline — ORBI wallpaper continues normally! Check again when online."
+                            "Offline — ORBI wallpaper keeps running normally!"
                         } else {
-                            "Verified: Installed v$installedNow is the latest version ✅"
+                            "You're on the latest version (v$installedNow) ✅"
                         }
                         Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
                     }
@@ -198,7 +248,7 @@ class MainActivity : AppCompatActivity() {
         btnUpdateLater.setOnClickListener {
             cardUpdate.visibility = View.GONE
             pendingRelease?.let {
-                btnCheckUpdate.text = "🔔 Update v${it.versionName}"
+                btnCheckUpdate.text = "🔔 v${it.versionName}"
             }
         }
 
@@ -271,17 +321,15 @@ class MainActivity : AppCompatActivity() {
             updateConfig("posY", 0.32 + (p / 100.0))
         })
 
-        val switchSfx = findViewById<SwitchMaterial>(R.id.switchSfx)
-        switchSfx.isChecked = config.optBoolean("sfxEnabled", true)
-        switchSfx.setOnCheckedChangeListener { _, checked -> updateConfig("sfxEnabled", checked) }
-
-        val seekSfxVol = findViewById<SeekBar>(R.id.seekSfxVol)
-        seekSfxVol.progress = (config.optDouble("sfxVolume", 0.75) * 100).toInt().coerceIn(0, 100)
-        seekSfxVol.setOnSeekBarChangeListener(simpleSeekListener { p -> updateConfig("sfxVolume", p / 100.0) })
-
+        val tvMusicVol = findViewById<TextView>(R.id.tvMusicVolLabel)
         val seekMusicVol = findViewById<SeekBar>(R.id.seekMusicVol)
-        seekMusicVol.progress = (config.optDouble("musicVolume", 0.45) * 100).toInt().coerceIn(0, 100)
-        seekMusicVol.setOnSeekBarChangeListener(simpleSeekListener { p -> updateConfig("musicVolume", p / 100.0) })
+        val curVolPct = (config.optDouble("musicVolume", 0.45) * 100).toInt().coerceIn(0, 100)
+        seekMusicVol.progress = curVolPct
+        tvMusicVol.text = "Music Volume: $curVolPct%"
+        seekMusicVol.setOnSeekBarChangeListener(simpleSeekListener { p ->
+            tvMusicVol.text = "Music Volume: $p%"
+            updateConfig("musicVolume", p / 100.0)
+        })
 
         val switchSkyline = findViewById<SwitchMaterial>(R.id.switchSkyline)
         switchSkyline.isChecked = config.optBoolean("showSkyline", true)
@@ -397,7 +445,7 @@ class MainActivity : AppCompatActivity() {
             if (actualCode < rel.versionCode) {
                 findViewById<TextView>(R.id.tvUpdateStatus).apply {
                     visibility = View.VISIBLE
-                    text = "ℹ️ Still on v$actualName — open your browser Downloads to install v${rel.versionName}."
+                    text = "ℹ️ Still on v$actualName — open browser Downloads to install v${rel.versionName}."
                 }
             }
         }
