@@ -1,4 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">ORBI</string>
-    <string name="wallpaper_desc">3D Interactive Digital Home Screen Pet</string>
+    <string name="wallpaper_label">ORBI Live Companion</string>
 </resources>
