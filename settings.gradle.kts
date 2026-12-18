@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "OrbiPet"
+rootProject.name = "ORBI"
 include(":app")
