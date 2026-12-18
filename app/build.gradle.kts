@@ -9,10 +9,10 @@ android {
 
     defaultConfig {
         applicationId = "com.orbi.pet"
-        minSdk = 24
+        minSdk = 26
         targetSdk = 34
-        versionCode = 10
-        versionName = "4.3.1"
+        versionCode = 12
+        versionName = "4.3.5"
     }
 
     signingConfigs {
@@ -38,10 +38,6 @@ android {
             if (file("orbi-release.jks").exists()) {
                 signingConfig = signingConfigs.getByName("orbiSign")
             }
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
-            )
         }
     }
 
