@@ -40,18 +40,27 @@
                     android:textSize="22sp"
                     android:textStyle="bold" />
 
-                <TextView
-                    android:id="@+id/tvVersionBadge"
+                <com.google.android.material.card.MaterialCardView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
-                    android:background="#172347"
-                    android:paddingHorizontal="8dp"
-                    android:paddingVertical="2dp"
-                    android:text="Installed: v4.3.1"
-                    android:textColor="#38BDF8"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
+                    app:cardBackgroundColor="#172347"
+                    app:cardCornerRadius="10dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="#283A6D"
+                    app:strokeWidth="1dp">
+
+                    <TextView
+                        android:id="@+id/tvVersionBadge"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="8dp"
+                        android:paddingVertical="2dp"
+                        android:text="v4.3.5"
+                        android:textColor="#38BDF8"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+                </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
 
             <TextView
@@ -62,19 +71,53 @@
                 android:textSize="12sp" />
         </LinearLayout>
 
-        <TextView
-            android:id="@+id/btnCheckUpdate"
+        <!-- Help pill right next to Update pill -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/btnHelp"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:background="#152142"
+            android:layout_marginEnd="8dp"
             android:clickable="true"
             android:focusable="true"
-            android:paddingHorizontal="12dp"
-            android:paddingVertical="7dp"
-            android:text="🔄 Update"
-            android:textColor="#FFD43B"
-            android:textSize="12sp"
-            android:textStyle="bold" />
+            app:cardBackgroundColor="#152142"
+            app:cardCornerRadius="14dp"
+            app:cardElevation="0dp"
+            app:strokeColor="#2C4178"
+            app:strokeWidth="1dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="11dp"
+                android:paddingVertical="7dp"
+                android:text="? Help"
+                android:textColor="#38BDF8"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            app:cardBackgroundColor="#152142"
+            app:cardCornerRadius="14dp"
+            app:cardElevation="0dp"
+            app:strokeColor="#4A3E18"
+            app:strokeWidth="1dp">
+
+            <TextView
+                android:id="@+id/btnCheckUpdate"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:clickable="true"
+                android:focusable="true"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="7dp"
+                android:text="🔄 Update"
+                android:textColor="#FFD43B"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </com.google.android.material.card.MaterialCardView>
     </LinearLayout>
 
     <androidx.core.widget.NestedScrollView
@@ -129,7 +172,7 @@
                         android:background="#0D1630"
                         android:paddingHorizontal="8dp"
                         android:paddingVertical="3dp"
-                        android:text="Installed: v4.3.1  →  New: v4.4.0"
+                        android:text="Installed: v4.3.5  →  New: v4.4.0"
                         android:textColor="#38BDF8"
                         android:textSize="11sp"
                         android:textStyle="bold" />
@@ -186,7 +229,7 @@
 
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
-                android:layout_height="270dp"
+                android:layout_height="285dp"
                 android:layout_marginBottom="16dp"
                 app:cardBackgroundColor="#0D1428"
                 app:cardCornerRadius="22dp"
@@ -203,33 +246,49 @@
                         android:layout_width="match_parent"
                         android:layout_height="match_parent" />
 
-                    <TextView
+                    <com.google.android.material.card.MaterialCardView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_gravity="top|start"
                         android:layout_margin="12dp"
-                        android:background="#88070B19"
-                        android:paddingHorizontal="10dp"
-                        android:paddingVertical="4dp"
-                        android:text="✨ Double-Tap for 360° Flip"
-                        android:textColor="#E2E8F0"
-                        android:textSize="11sp" />
+                        app:cardBackgroundColor="#99070B19"
+                        app:cardCornerRadius="12dp"
+                        app:cardElevation="0dp">
 
-                    <TextView
-                        android:id="@+id/btnPreviewCycle"
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:paddingHorizontal="10dp"
+                            android:paddingVertical="5dp"
+                            android:text="✨ Double-Tap for 360° Flip"
+                            android:textColor="#E2E8F0"
+                            android:textSize="11sp" />
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <com.google.android.material.card.MaterialCardView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_gravity="bottom|end"
                         android:layout_margin="12dp"
-                        android:background="#CC162347"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:paddingHorizontal="13dp"
-                        android:paddingVertical="7dp"
-                        android:text="🎭 Test Trick"
-                        android:textColor="#FFD43B"
-                        android:textSize="12sp"
-                        android:textStyle="bold" />
+                        app:cardBackgroundColor="#CC162347"
+                        app:cardCornerRadius="14dp"
+                        app:cardElevation="0dp"
+                        app:strokeColor="#4A3E18"
+                        app:strokeWidth="1dp">
+
+                        <TextView
+                            android:id="@+id/btnPreviewCycle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:paddingHorizontal="13dp"
+                            android:paddingVertical="7dp"
+                            android:text="🎭 Test Trick"
+                            android:textColor="#FFD43B"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+                    </com.google.android.material.card.MaterialCardView>
                 </FrameLayout>
             </com.google.android.material.card.MaterialCardView>
 
@@ -457,6 +516,7 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
+            <!-- Background Ambient Music ONLY (Touch & Bounce SFX completely removed!) -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -475,65 +535,41 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="🎵 Sound Effects &amp; Ambient Vibes"
+                        android:text="🎵 Background Ambient Music"
                         android:textColor="#FFFFFF"
                         android:textSize="15sp"
                         android:textStyle="bold" />
 
-                    <com.google.android.material.switchmaterial.SwitchMaterial
-                        android:id="@+id/switchSfx"
+                    <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:checked="true"
-                        android:text="🔊 Touch &amp; Bounce Sound Effects"
-                        android:textColor="#E2E8F0" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:text="SFX Volume"
-                        android:textColor="#94A3B8"
+                        android:layout_marginTop="4dp"
+                        android:text="Soft ambient sound plays on Home Screen &amp; auto-pauses inside other apps."
+                        android:textColor="#8FA2C9"
                         android:textSize="12sp" />
-
-                    <SeekBar
-                        android:id="@+id/seekSfxVol"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:max="100"
-                        android:progress="75"
-                        android:progressTint="#FFD43B"
-                        android:thumbTint="#FFD43B" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:text="Ambient Background Sound"
-                        android:textColor="#CBD5E1"
-                        android:textSize="13sp" />
 
                     <com.google.android.material.chip.ChipGroup
                         android:id="@+id/chipGroupMusic"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
+                        android:layout_marginTop="10dp"
                         app:selectionRequired="true"
                         app:singleSelection="true" />
 
                     <TextView
+                        android:id="@+id/tvMusicVolLabel"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:text="Ambient Volume"
-                        android:textColor="#94A3B8"
-                        android:textSize="12sp" />
+                        android:layout_marginTop="12dp"
+                        android:text="Music Volume: 45%"
+                        android:textColor="#CBD5E1"
+                        android:textSize="13sp" />
 
                     <SeekBar
                         android:id="@+id/seekMusicVol"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
                         android:max="100"
                         android:progress="45"
                         android:progressTint="#38BDF8"
@@ -548,7 +584,7 @@
         android:id="@+id/bottomDock"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:background="#E6070B19"
+        android:background="#EB070B19"
         android:paddingHorizontal="16dp"
         android:paddingVertical="12dp"
         app:layout_constraintBottom_toBottomOf="parent"
