@@ -125,9 +125,9 @@ class MainActivity : AppCompatActivity() {
     )
 
     private val uiStyleOptions = listOf(
+        "classic" to "💛 Classic v4.2",
         "hybrid" to "✨ Hybrid Mix",
-        "classic" to "💛 Classic Gloss",
-        "modern" to "🚀 Modern Crisp"
+        "modern" to "🧊 Modern 3D"
     )
 
     private val fxStyleOptions = listOf(
@@ -308,7 +308,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showHelpDialog() {
         val helpMessage = """
-            ✨ ORBI v4.4.0 (Android 10+ Edition):
+            ✨ ORBI v4.4.1 (Stable Classic + Hybrid 3D):
             • Full-Body 3D Animals, Birds Pack (Sparrow, Owl, Parrot, Peacock, Eagle, Penguin) & Ocean Fishes
             • Orbi Cute Pop-Out Limbs + 3-Layer 3D Parallax City & Summer Beach
             • Interactive Popping Bubbles: Seedha bubble par tap karke phodo!
@@ -606,6 +606,12 @@ class MainActivity : AppCompatActivity() {
 
         populateChips(findViewById(R.id.chipGroupUiStyle), uiStyleOptions, config.optString("uiStyle", "hybrid")) {
             updateConfig("uiStyle", it)
+            val label = when (it) {
+                "classic" -> "Classic v4.2: Smooth round pet, calm skyline & pure floaty emojis!"
+                "modern" -> "Modern 3D: Full-body roaming, sculpted rim light & crisp skyline!"
+                else -> "Hybrid Mix: Best of v4.2 calm glow + 3D world!"
+            }
+            Toast.makeText(this, label, Toast.LENGTH_SHORT).show()
         }
         populateChips(findViewById(R.id.chipGroupFxStyle), fxStyleOptions, config.optString("fxStyle", "mix")) {
             updateConfig("fxStyle", it)
@@ -697,15 +703,15 @@ class MainActivity : AppCompatActivity() {
         group.removeAllViews()
         val bgStates = ColorStateList(
             arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-            intArrayOf(Color.parseColor("#2B417A"), Color.parseColor("#111B36"))
+            intArrayOf(Color.parseColor("#2A3B6E"), Color.parseColor("#131C36"))
         )
         val strokeStates = ColorStateList(
             arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-            intArrayOf(Color.parseColor("#FFD43B"), Color.parseColor("#2A3E70"))
+            intArrayOf(Color.parseColor("#FFD43B"), Color.parseColor("#24335C"))
         )
         val textStates = ColorStateList(
             arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-            intArrayOf(Color.parseColor("#FFE066"), Color.parseColor("#E2E8F0"))
+            intArrayOf(Color.parseColor("#FFD43B"), Color.parseColor("#E2E8F0"))
         )
 
         items.forEach { (key, label) ->

@@ -13,9 +13,9 @@ import kotlin.math.min
 import kotlin.random.Random
 
 /**
- * Pre-renders static 3-layer parallax scenery (3D City, Summer Beach, Ocean Reef)
- * into offscreen Bitmaps so every frame only performs ultra-cheap GPU drawBitmap blits.
- * Greatly lowers CPU/GPU load and prevents phone heating during 60-120Hz rendering.
+ * Lightweight cropped offscreen cache for lower-half scenery.
+ * Only renders the vertical band actually occupied by buildings/beach/reef (45-52% of screen height)
+ * at modest resolution, cutting RAM & GPU overdraw by ~65% while keeping visuals crisp.
  */
 class OrbiWorldCache {
 
@@ -26,28 +26,34 @@ class OrbiWorldCache {
     var nearBitmap: Bitmap? = null
         private set
 
-    private var cachedKey = ""
-    private var cachedW = 0
-    private var cachedH = 0
-
-    // Slight horizontal overscan so parallax shifting never exposes empty edges
+    var layerTopFrac = 0.50f
+        private set
     var overscanPx = 0f
         private set
 
-    fun ensureWorld(worldKey: String, skyKey: String, season: String, screenW: Int, screenH: Int) {
+    private var cachedKey = ""
+
+    fun ensureWorld(worldKey: String, skyKey: String, season: String, uiStyle: String, screenW: Int, screenH: Int) {
         if (screenW <= 0 || screenH <= 0) return
-        val fullKey = "$worldKey|$skyKey|$season|${screenW}x$screenH"
+        val fullKey = "$worldKey|$skyKey|$season|$uiStyle|${screenW}x$screenH"
         if (fullKey == cachedKey && farBitmap != null && midBitmap != null && nearBitmap != null) {
             return
         }
 
         release()
 
-        // Clamp offscreen scale gently for huge tablets (keeps RAM light & blits fast)
-        val scale = if (screenW > 1280) 1280f / screenW.toFloat() else 1.0f
-        val bmpW = (screenW * scale * 1.12f).toInt().coerceAtLeast(64)
-        val bmpH = (screenH * scale).toInt().coerceAtLeast(64)
-        overscanPx = screenW * 0.06f
+        layerTopFrac = when (worldKey) {
+            "ocean" -> 0.0f
+            "beach" -> 0.54f
+            else -> 0.52f
+        }
+        val bandH = (screenH * (1f - layerTopFrac)).coerceAtLeast(64f)
+
+        // Cap bitmap width modestly for tablets to keep memory & GPU bandwidth silky light
+        val scale = (960f / screenW.toFloat()).coerceAtMost(1.0f)
+        val bmpW = (screenW * scale * 1.08f).toInt().coerceAtLeast(64)
+        val bmpH = (bandH * scale).toInt().coerceAtLeast(64)
+        overscanPx = screenW * 0.04f
 
         try {
             farBitmap = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
@@ -58,27 +64,29 @@ class OrbiWorldCache {
             val cMid = Canvas(midBitmap!!)
             val cNear = Canvas(nearBitmap!!)
 
+            val wf = bmpW.toFloat()
+            val hf = bmpH.toFloat()
+
             when (worldKey) {
                 "beach" -> {
-                    renderBeachFar(cFar, bmpW.toFloat(), bmpH.toFloat(), skyKey)
-                    renderBeachMid(cMid, bmpW.toFloat(), bmpH.toFloat(), skyKey)
-                    renderBeachNear(cNear, bmpW.toFloat(), bmpH.toFloat(), skyKey)
+                    renderBeachFar(cFar, wf, hf, skyKey)
+                    renderBeachMid(cMid, wf, hf, skyKey)
+                    renderBeachNear(cNear, wf, hf, skyKey)
                 }
                 "ocean" -> {
-                    renderOceanFar(cFar, bmpW.toFloat(), bmpH.toFloat())
-                    renderOceanMid(cMid, bmpW.toFloat(), bmpH.toFloat())
-                    renderOceanNear(cNear, bmpW.toFloat(), bmpH.toFloat())
+                    renderOceanFar(cFar, wf, hf)
+                    renderOceanMid(cMid, wf, hf)
+                    renderOceanNear(cNear, wf, hf)
                 }
                 else -> {
-                    renderCityFar(cFar, bmpW.toFloat(), bmpH.toFloat(), skyKey, season)
-                    renderCityMid(cMid, bmpW.toFloat(), bmpH.toFloat(), skyKey, season)
-                    renderCityNear(cNear, bmpW.toFloat(), bmpH.toFloat(), skyKey, season)
+                    val sharpModern = (uiStyle == "modern")
+                    renderCityFar(cFar, wf, hf, skyKey, season, sharpModern)
+                    renderCityMid(cMid, wf, hf, skyKey, season, sharpModern)
+                    renderCityNear(cNear, wf, hf, skyKey, season, sharpModern)
                 }
             }
 
             cachedKey = fullKey
-            cachedW = screenW
-            cachedH = screenH
         } catch (_: OutOfMemoryError) {
             release()
         }
@@ -87,33 +95,33 @@ class OrbiWorldCache {
     private fun isDarkSky(skyKey: String): Boolean =
         skyKey == "night" || skyKey == "aurora" || skyKey == "sunset"
 
-    // ===================== 3-LAYER 3D PARALLAX CITY =====================
+    // ===================== CROPPED 3-LAYER 3D CITY (0.52..1.00 H) =====================
 
-    private fun renderCityFar(canvas: Canvas, W: Float, H: Float, skyKey: String, season: String) {
+    private fun renderCityFar(canvas: Canvas, W: Float, H: Float, skyKey: String, season: String, modern: Boolean) {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         val dark = isDarkSky(skyKey)
         val rng = Random(101)
 
-        // Atmospheric horizon mist glow reaching high behind the city
         val mistColor = when {
-            skyKey == "night" -> 0x423A66B8
-            skyKey == "aurora" -> 0x422DD4BF
-            skyKey == "sunset" -> 0x62FF9A6C
-            skyKey == "sunrise" -> 0x62FFD080
-            skyKey == "pastel" -> 0x55FFFFFF
-            season == "winter" -> 0x55E2E8F0
-            else -> 0x44FFFFFF
+            skyKey == "night" -> if (modern) 0x382563EB else 0x363A66B8
+            skyKey == "aurora" -> 0x3E2DD4BF
+            skyKey == "sunset" -> 0x52FF9A6C
+            skyKey == "sunrise" -> 0x52FFD080
+            skyKey == "pastel" -> 0x48FFFFFF
+            season == "winter" -> 0x4CE2E8F0
+            else -> 0x3AFFFFFF
         }
         paint.shader = LinearGradient(
-            0f, H * 0.48f, 0f, H * 0.90f,
+            0f, 0f, 0f, H * 0.78f,
             intArrayOf(0x00000000, mistColor, 0x00000000),
-            floatArrayOf(0f, 0.58f, 1f),
+            floatArrayOf(0f, 0.56f, 1f),
             Shader.TileMode.CLAMP
         )
-        canvas.drawRect(0f, H * 0.48f, W, H * 0.92f, paint)
+        canvas.drawRect(0f, 0f, W, H * 0.80f, paint)
         paint.shader = null
 
         val baseColor = when {
+            modern && dark -> 0xFF0A1633.toInt()
             dark && skyKey == "aurora" -> 0xFF0E2C3E.toInt()
             dark && skyKey == "sunset" -> 0xFF3E1D4C.toInt()
             dark -> 0xFF101D40.toInt()
@@ -122,36 +130,35 @@ class OrbiWorldCache {
             else -> 0xFF4778A8.toInt()
         }
 
-        // Far tall skyscrapers (subtle haze + spires)
         var x = 0f
         while (x < W) {
-            val bw = W * (0.045f + rng.nextFloat() * 0.055f)
-            val bh = H * (0.20f + rng.nextFloat() * 0.22f)
+            val bw = W * (0.048f + rng.nextFloat() * 0.056f)
+            val bh = H * (0.40f + rng.nextFloat() * 0.42f)
             val topY = H - bh
             paint.color = baseColor
-            paint.alpha = if (dark) 185 else 135
+            paint.alpha = if (dark) 190 else 135
             canvas.drawRect(x, topY, x + bw + 1f, H, paint)
 
-            // Side 3D bevel hint
-            paint.color = Color.WHITE
-            paint.alpha = if (dark) 18 else 26
-            canvas.drawRect(x, topY, x + bw * 0.18f, H, paint)
+            paint.color = if (modern && dark) 0xFF38BDF8.toInt() else Color.WHITE
+            paint.alpha = if (modern && dark) 26 else (if (dark) 18 else 26)
+            canvas.drawRect(x, topY, x + bw * 0.16f, H, paint)
 
             if (rng.nextFloat() > 0.55f) {
                 paint.color = baseColor
                 paint.alpha = if (dark) 170 else 120
-                canvas.drawRect(x + bw * 0.46f, topY - H * 0.045f, x + bw * 0.52f, topY, paint)
+                canvas.drawRect(x + bw * 0.46f, topY - H * 0.09f, x + bw * 0.52f, topY, paint)
             }
             x += bw * 0.88f
         }
     }
 
-    private fun renderCityMid(canvas: Canvas, W: Float, H: Float, skyKey: String, season: String) {
+    private fun renderCityMid(canvas: Canvas, W: Float, H: Float, skyKey: String, season: String, modern: Boolean) {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         val dark = isDarkSky(skyKey)
         val rng = Random(207)
 
         val frontColor = when {
+            modern && dark -> 0xFF060E24.toInt()
             dark && skyKey == "aurora" -> 0xFF0A2030.toInt()
             dark && skyKey == "sunset" -> 0xFF281236.toInt()
             dark -> 0xFF0B1430.toInt()
@@ -160,6 +167,7 @@ class OrbiWorldCache {
             else -> 0xFF2E5885.toInt()
         }
         val sideColor = when {
+            modern && dark -> 0xFF10244D.toInt()
             dark && skyKey == "aurora" -> 0xFF143C50.toInt()
             dark && skyKey == "sunset" -> 0xFF47214F.toInt()
             dark -> 0xFF162859.toInt()
@@ -169,11 +177,12 @@ class OrbiWorldCache {
         }
         val roofColor = when {
             season == "winter" -> 0xE8E6EEF8.toInt()
+            modern && dark -> 0xFF1E3A8A.toInt()
             dark -> 0xFF1E3266.toInt()
             else -> 0xFF6996C4.toInt()
         }
-
         val winLitColor = when {
+            modern && dark -> 0xFF67E8F9.toInt()
             dark && skyKey == "aurora" -> 0xFF7FFFD4.toInt()
             dark -> 0xFFFFDF8A.toInt()
             skyKey == "sunrise" -> 0xFFFFE5B8.toInt()
@@ -182,112 +191,121 @@ class OrbiWorldCache {
 
         var x = -W * 0.02f
         val path = Path()
+        val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.6f
+            color = if (modern && dark) 0x4438BDF8 else 0x00000000
+        }
+
         while (x < W) {
-            val fw = W * (0.068f + rng.nextFloat() * 0.068f)
-            val depth = fw * 0.28f
-            val bh = H * (0.14f + rng.nextFloat() * 0.21f)
+            val fw = W * (0.072f + rng.nextFloat() * 0.068f)
+            val depth = fw * (if (modern) 0.34f else 0.25f)
+            val bh = H * (0.28f + rng.nextFloat() * 0.42f)
             val topY = H - bh
 
-            // Front face
             paint.color = frontColor
             canvas.drawRect(x, topY, x + fw, H, paint)
 
-            // 3D extruded angled right side wall!
             paint.color = sideColor
             path.reset()
             path.moveTo(x + fw, topY)
-            path.lineTo(x + fw + depth, topY + depth * 0.35f)
+            path.lineTo(x + fw + depth, topY + depth * 0.32f)
             path.lineTo(x + fw + depth, H)
             path.lineTo(x + fw, H)
             path.close()
             canvas.drawPath(path, paint)
 
-            // 3D slanted roof lip / snow cap in winter
             paint.color = roofColor
             path.reset()
-            path.moveTo(x - 2f, topY)
+            path.moveTo(x - 1f, topY)
             path.lineTo(x + fw + 1f, topY)
-            path.lineTo(x + fw + depth, topY + depth * 0.35f)
-            path.lineTo(x + depth * 0.2f, topY + depth * 0.35f)
+            path.lineTo(x + fw + depth, topY + depth * 0.32f)
+            path.lineTo(x + depth * 0.2f, topY + depth * 0.32f)
             path.close()
             canvas.drawPath(path, paint)
 
-            // Rooftop penthouse box for architectural depth
-            if (rng.nextFloat() > 0.45f) {
+            // Crisp architectural cyan edge highlight in Modern mode!
+            if (modern && dark) {
+                canvas.drawLine(x + fw, topY, x + fw, H, strokePaint)
+                canvas.drawLine(x, topY, x + fw, topY, strokePaint)
+            }
+
+            if (rng.nextFloat() > 0.50f) {
                 paint.color = frontColor
                 val pw = fw * 0.45f
-                val ph = H * 0.026f
+                val ph = H * 0.052f
                 canvas.drawRect(x + fw * 0.22f, topY - ph, x + fw * 0.22f + pw, topY, paint)
                 paint.color = sideColor
                 canvas.drawRect(x + fw * 0.22f + pw, topY - ph, x + fw * 0.22f + pw + depth * 0.45f, topY, paint)
             }
 
-            // Crisp architectural window grid on front face
             val cols = 3 + rng.nextInt(2)
-            val rows = (bh / (H * 0.028f)).toInt().coerceIn(3, 12)
+            val rows = (bh / (H * 0.062f)).toInt().coerceIn(3, 10)
             val padX = fw * 0.14f
             val cellW = (fw - padX * 2f) / cols.toFloat()
             val winW = (cellW * 0.54f).coerceAtLeast(3f)
-            val winH = (H * 0.012f).coerceAtLeast(4f)
+            val winH = (H * 0.025f).coerceAtLeast(3.5f)
 
             for (row in 0 until rows) {
-                val wy = topY + H * 0.022f + row * (H * 0.025f)
-                if (wy + winH > H - H * 0.06f) break
+                val wy = topY + H * 0.048f + row * (H * 0.055f)
+                if (wy + winH > H - H * 0.12f) break
                 for (col in 0 until cols) {
                     val lit = if (dark) rng.nextFloat() > 0.42f else rng.nextFloat() > 0.25f
                     if (lit) {
                         paint.color = winLitColor
-                        paint.alpha = if (dark) 125 + rng.nextInt(95) else 70 + rng.nextInt(55)
+                        paint.alpha = if (dark) 120 + rng.nextInt(95) else 70 + rng.nextInt(55)
                         val wx = x + padX + col * cellW
                         canvas.drawRect(wx, wy, wx + winW, wy + winH, paint)
                     }
                 }
             }
             paint.alpha = 255
-            x += fw + depth * 0.72f + W * (0.008f + rng.nextFloat() * 0.018f)
+            x += fw + depth * 0.72f + W * (0.01f + rng.nextFloat() * 0.018f)
         }
     }
 
-    private fun renderCityNear(canvas: Canvas, W: Float, H: Float, skyKey: String, season: String) {
+    private fun renderCityNear(canvas: Canvas, W: Float, H: Float, skyKey: String, season: String, modern: Boolean) {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         val dark = isDarkSky(skyKey)
         val rng = Random(309)
 
         val frontColor = when {
+            modern && dark -> 0xFF040814.toInt()
             dark -> 0xFF060B1A.toInt()
             skyKey == "sunrise" -> 0xFF472D44.toInt()
             skyKey == "pastel" -> 0xFF494D7D.toInt()
             else -> 0xFF1D3A5C.toInt()
         }
         val sideColor = when {
+            modern && dark -> 0xFF0B1836.toInt()
             dark -> 0xFF0D1938.toInt()
             skyKey == "sunrise" -> 0xFF6B4563.toInt()
             else -> 0xFF2E5480.toInt()
         }
         val glowCol = when {
-            skyKey == "aurora" -> 0x5534D399
-            skyKey == "sunset" -> 0x62FF8E6E
-            skyKey == "sunrise" -> 0x55FFD480
-            dark -> 0x4E38BDF8
-            else -> 0x30FFFFFF
+            modern && dark -> 0x4E06B6D4
+            skyKey == "aurora" -> 0x4D34D399
+            skyKey == "sunset" -> 0x58FF8E6E
+            skyKey == "sunrise" -> 0x4EFFD480
+            dark -> 0x4238BDF8
+            else -> 0x28FFFFFF
         }
 
-        // Warm glowing street-level base bounce
         paint.shader = LinearGradient(
-            0f, H * 0.78f, 0f, H,
+            0f, H * 0.56f, 0f, H,
             intArrayOf(0x00000000, glowCol),
             floatArrayOf(0f, 1f),
             Shader.TileMode.CLAMP
         )
-        canvas.drawRect(0f, H * 0.78f, W, H, paint)
+        canvas.drawRect(0f, H * 0.56f, W, H, paint)
         paint.shader = null
 
         var x = 0f
         val path = Path()
         while (x < W) {
-            val fw = W * (0.085f + rng.nextFloat() * 0.085f)
+            val fw = W * (0.088f + rng.nextFloat() * 0.082f)
             val depth = fw * 0.24f
-            val bh = H * (0.09f + rng.nextFloat() * 0.11f)
+            val bh = H * (0.18f + rng.nextFloat() * 0.22f)
             val topY = H - bh
 
             paint.color = frontColor
@@ -296,7 +314,7 @@ class OrbiWorldCache {
             paint.color = sideColor
             path.reset()
             path.moveTo(x + fw, topY)
-            path.lineTo(x + fw + depth, topY + depth * 0.3f)
+            path.lineTo(x + fw + depth, topY + depth * 0.28f)
             path.lineTo(x + fw + depth, H)
             path.lineTo(x + fw, H)
             path.close()
@@ -307,32 +325,18 @@ class OrbiWorldCache {
                 canvas.drawRoundRect(RectF(x - 2f, topY - 4f, x + fw + depth * 0.9f, topY + 6f), 4f, 4f, paint)
             }
 
-            // Soft bokeh storefront / warm glowing windows at lower edge
             if (dark) {
                 for (i in 0..2) {
                     val wx = x + fw * (0.20f + i * 0.27f)
-                    val wy = topY + bh * 0.32f
-                    paint.color = if (i % 2 == 0) 0x99FFE082.toInt() else 0x807DD3FC.toInt()
-                    canvas.drawRoundRect(RectF(wx, wy, wx + fw * 0.16f, wy + H * 0.018f), 3f, 3f, paint)
+                    val wy = topY + bh * 0.34f
+                    paint.color = if (modern) 0x9938BDF8.toInt() else (if (i % 2 == 0) 0x99FFE082.toInt() else 0x807DD3FC.toInt())
+                    canvas.drawRoundRect(RectF(wx, wy, wx + fw * 0.16f, wy + H * 0.036f), 3f, 3f, paint)
                 }
-                // Warm streetlamp halo along the ground plane
-                val lampX = x + fw + depth * 0.5f
-                val lampY = H - H * 0.03f
-                paint.shader = RadialGradient(
-                    lampX, lampY, H * 0.055f,
-                    intArrayOf(0x66FFE49E, 0x00FFE49E),
-                    null,
-                    Shader.TileMode.CLAMP
-                )
-                canvas.drawCircle(lampX, lampY, H * 0.055f, paint)
-                paint.shader = null
             }
-
             x += fw + depth * 0.65f + W * (0.018f + rng.nextFloat() * 0.025f)
         }
 
-        // Solid dark sleek ground promenade strip where full-body pets walk!
-        val groundTop = H * 0.92f
+        val groundTop = H * 0.84f
         paint.shader = LinearGradient(
             0f, groundTop, 0f, H,
             intArrayOf(frontColor, 0xFF040712.toInt()),
@@ -343,53 +347,50 @@ class OrbiWorldCache {
         paint.shader = null
     }
 
-    // ===================== SUMMER BEACH WORLD =====================
+    // ===================== CROPPED SUMMER BEACH (0.54..1.00 H) =====================
 
     private fun renderBeachFar(canvas: Canvas, W: Float, H: Float, skyKey: String) {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         val dark = isDarkSky(skyKey)
-        val seaTop = H * 0.62f
+        val seaTop = H * 0.18f
 
-        // Distant coastal island headlands
-        val islandCol = if (dark) 0xFF142848.toInt() else 0xFF3E7FA3.toInt()
-        paint.color = islandCol
-        val p = Path()
-        p.moveTo(0f, seaTop)
-        p.cubicTo(W * 0.14f, seaTop - H * 0.08f, W * 0.28f, seaTop - H * 0.03f, W * 0.42f, seaTop)
-        p.cubicTo(W * 0.64f, seaTop - H * 0.05f, W * 0.80f, seaTop - H * 0.10f, W, seaTop - H * 0.02f)
-        p.lineTo(W, seaTop + 8f)
-        p.lineTo(0f, seaTop + 8f)
-        p.close()
+        paint.color = if (dark) 0xFF142848.toInt() else 0xFF3E7FA3.toInt()
+        val p = Path().apply {
+            moveTo(0f, seaTop)
+            cubicTo(W * 0.14f, seaTop - H * 0.16f, W * 0.28f, seaTop - H * 0.06f, W * 0.42f, seaTop)
+            cubicTo(W * 0.64f, seaTop - H * 0.10f, W * 0.80f, seaTop - H * 0.18f, W, seaTop - H * 0.04f)
+            lineTo(W, seaTop + 8f)
+            lineTo(0f, seaTop + 8f)
+            close()
+        }
         canvas.drawPath(p, paint)
 
-        // Shimmering ocean plane
         paint.shader = LinearGradient(
-            0f, seaTop, 0f, H * 0.85f,
+            0f, seaTop, 0f, H * 0.78f,
             if (dark) intArrayOf(0xFF0B2545.toInt(), 0xFF0F4C75.toInt())
             else intArrayOf(0xFF0096C7.toInt(), 0xFF48CAE4.toInt(), 0xFF90E0EF.toInt()),
             null,
             Shader.TileMode.CLAMP
         )
-        canvas.drawRect(0f, seaTop, W, H * 0.88f, paint)
+        canvas.drawRect(0f, seaTop, W, H * 0.80f, paint)
         paint.shader = null
     }
 
     private fun renderBeachMid(canvas: Canvas, W: Float, H: Float, skyKey: String) {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         val dark = isDarkSky(skyKey)
-        val sandTop = H * 0.78f
+        val sandTop = H * 0.54f
 
-        // Gentle surf foam curves
         paint.color = if (dark) 0x60A5F3FC else 0xA8FFFFFF.toInt()
-        val foam = Path()
-        foam.moveTo(0f, sandTop + H * 0.01f)
-        foam.cubicTo(W * 0.25f, sandTop - H * 0.025f, W * 0.55f, sandTop + H * 0.03f, W, sandTop - H * 0.01f)
-        foam.lineTo(W, H)
-        foam.lineTo(0f, H)
-        foam.close()
+        val foam = Path().apply {
+            moveTo(0f, sandTop + H * 0.02f)
+            cubicTo(W * 0.25f, sandTop - H * 0.05f, W * 0.55f, sandTop + H * 0.06f, W, sandTop - H * 0.02f)
+            lineTo(W, H)
+            lineTo(0f, H)
+            close()
+        }
         canvas.drawPath(foam, paint)
 
-        // Golden contoured sand beach where pets walk!
         paint.shader = LinearGradient(
             0f, sandTop, 0f, H,
             if (dark) intArrayOf(0xFF6B533B.toInt(), 0xFF3E2D1E.toInt())
@@ -397,12 +398,13 @@ class OrbiWorldCache {
             null,
             Shader.TileMode.CLAMP
         )
-        val dune = Path()
-        dune.moveTo(0f, sandTop + H * 0.025f)
-        dune.cubicTo(W * 0.30f, sandTop - H * 0.012f, W * 0.70f, sandTop + H * 0.042f, W, sandTop + H * 0.008f)
-        dune.lineTo(W, H)
-        dune.lineTo(0f, H)
-        dune.close()
+        val dune = Path().apply {
+            moveTo(0f, sandTop + H * 0.05f)
+            cubicTo(W * 0.30f, sandTop - H * 0.02f, W * 0.70f, sandTop + H * 0.08f, W, sandTop + H * 0.015f)
+            lineTo(W, H)
+            lineTo(0f, H)
+            close()
+        }
         canvas.drawPath(dune, paint)
         paint.shader = null
     }
@@ -411,22 +413,11 @@ class OrbiWorldCache {
         val dark = isDarkSky(skyKey)
         val trunkCol = if (dark) 0xFF211813.toInt() else 0xFF6D4C34.toInt()
         val leafCol = if (dark) 0xFF0E2B22.toInt() else 0xFF1F7A4D.toInt()
-
-        // Framing palm tree on left edge
-        drawPalmTree(canvas, W * 0.06f, H * 0.90f, H * 0.42f, leanRight = true, trunkCol, leafCol)
-        // Smaller palm tree on right edge
-        drawPalmTree(canvas, W * 0.94f, H * 0.92f, H * 0.34f, leanRight = false, trunkCol, leafCol)
+        drawPalmTree(canvas, W * 0.06f, H * 0.85f, H * 0.72f, leanRight = true, trunkCol, leafCol)
+        drawPalmTree(canvas, W * 0.94f, H * 0.88f, H * 0.62f, leanRight = false, trunkCol, leafCol)
     }
 
-    private fun drawPalmTree(
-        canvas: Canvas,
-        baseX: Float,
-        baseY: Float,
-        height: Float,
-        leanRight: Boolean,
-        trunkCol: Int,
-        leafCol: Int
-    ) {
+    private fun drawPalmTree(canvas: Canvas, baseX: Float, baseY: Float, height: Float, leanRight: Boolean, trunkCol: Int, leafCol: Int) {
         val dir = if (leanRight) 1f else -1f
         val topX = baseX + dir * height * 0.24f
         val topY = baseY - height
@@ -436,17 +427,15 @@ class OrbiWorldCache {
             strokeWidth = height * 0.065f
             strokeCap = Paint.Cap.ROUND
         }
-        val trunk = Path().apply {
+        canvas.drawPath(Path().apply {
             moveTo(baseX, baseY)
             quadTo(baseX + dir * height * 0.06f, baseY - height * 0.55f, topX, topY)
-        }
-        canvas.drawPath(trunk, paint)
+        }, paint)
 
         paint.style = Paint.Style.FILL
         paint.color = leafCol
-        val angles = floatArrayOf(-155f, -120f, -65f, -20f, 15f, 165f)
         val frond = Path()
-        for (a in angles) {
+        for (a in floatArrayOf(-155f, -120f, -65f, -20f, 15f, 165f)) {
             canvas.save()
             canvas.translate(topX, topY)
             canvas.rotate(a)
@@ -461,14 +450,13 @@ class OrbiWorldCache {
         }
     }
 
-    // ===================== OCEAN REEF WORLD =====================
+    // ===================== OCEAN REEF (0.0..1.0 H) =====================
 
     private fun renderOceanFar(canvas: Canvas, W: Float, H: Float) {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        // Soft sunlit caustic surface rays
         paint.shader = LinearGradient(
             0f, 0f, 0f, H * 0.62f,
-            intArrayOf(0x5099F6E4, 0x180EA5E9, 0x000369A1),
+            intArrayOf(0x4A99F6E4, 0x160EA5E9, 0x000369A1),
             null,
             Shader.TileMode.CLAMP
         )
@@ -484,23 +472,19 @@ class OrbiWorldCache {
             canvas.drawPath(ray, paint)
         }
         paint.shader = null
-
-        // Distant reef silhouettes
         paint.color = 0x700B3C5D
-        val ridge = Path().apply {
+        canvas.drawPath(Path().apply {
             moveTo(0f, H * 0.72f)
             cubicTo(W * 0.22f, H * 0.58f, W * 0.48f, H * 0.78f, W * 0.72f, H * 0.63f)
             cubicTo(W * 0.86f, H * 0.56f, W * 0.94f, H * 0.68f, W, H * 0.64f)
             lineTo(W, H)
             lineTo(0f, H)
             close()
-        }
-        canvas.drawPath(ridge, paint)
+        }, paint)
     }
 
     private fun renderOceanMid(canvas: Canvas, W: Float, H: Float) {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        // Colorful soft coral mounds
         val coralCoords = arrayOf(
             floatArrayOf(0.14f, 0.84f, 0.09f),
             floatArrayOf(0.32f, 0.86f, 0.07f),
@@ -535,14 +519,13 @@ class OrbiWorldCache {
             null,
             Shader.TileMode.CLAMP
         )
-        val floor = Path().apply {
+        canvas.drawPath(Path().apply {
             moveTo(0f, H * 0.86f)
             cubicTo(W * 0.30f, H * 0.81f, W * 0.68f, H * 0.90f, W, H * 0.84f)
             lineTo(W, H)
             lineTo(0f, H)
             close()
-        }
-        canvas.drawPath(floor, paint)
+        }, paint)
         paint.shader = null
     }
 
@@ -554,7 +537,5 @@ class OrbiWorldCache {
         midBitmap = null
         nearBitmap = null
         cachedKey = ""
-        cachedW = 0
-        cachedH = 0
     }
 }

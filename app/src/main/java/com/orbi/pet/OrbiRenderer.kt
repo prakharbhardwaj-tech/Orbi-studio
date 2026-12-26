@@ -77,6 +77,11 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
         val speed: Float
     )
 
+    private data class ClassicSkylineBlock(
+        val h: Float,
+        val win: IntArray
+    )
+
     private class VectorParticle {
         var active = false
         var x = 0f
@@ -93,14 +98,14 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
         var emoji = "✨"
     }
 
-    private class TouchRipple {
+    private class SoftRing {
         var active = false
         var x = 0f
         var y = 0f
         var life = 0f
-        var maxRadius = 120f
-        var color = 0xFFFFD43B.toInt()
-        var isDouble = false
+        var startRadius = 8f
+        var maxRadius = 48f
+        var color = 0x99FFFFFF.toInt()
     }
 
     companion object {
@@ -115,7 +120,6 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
     private val worldCache = OrbiWorldCache()
     private val creatureRenderer = OrbiCreatureRenderer()
 
-    // Callback fired when user taps the live Weather-Music Nudge Pill directly on wallpaper/preview
     var onMusicPillActivated: ((newMode: String) -> Unit)? = null
 
     // Config state
@@ -127,7 +131,7 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
     @Volatile private var accessory = "auto"
     @Volatile private var skyMode = "auto"
     @Volatile private var sizeScale = 1.0f
-    @Volatile private var posY = 0.56f
+    @Volatile private var posY = 0.54f
     @Volatile private var sleepHour = 23
     @Volatile private var wakeHour = 6
     @Volatile private var energy = "normal"
@@ -145,7 +149,6 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
     @Volatile private var autoSummerBeach = true
     @Volatile private var weatherAudioNudge = true
 
-    // Live cached weather state
     @Volatile private var liveWeather = OrbiWeatherEngine.WeatherState(
         condition = "sunny",
         tempC = 25f,
@@ -157,7 +160,7 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
         isLiveFetch = false
     )
 
-    // Motion & parallax state
+    // Motion state (calm, silky, zero-jitter!)
     private var widthPx = 0f
     private var heightPx = 0f
     private var orbiX = 0f
@@ -173,13 +176,13 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
     private var targetLookX = 0f
     private var targetLookY = 0f
     private var lookHoldTimer = 0f
-    private var blinkTimer = 2.4f
+    private var blinkTimer = 2.5f
     private var isBlinking = false
     private var mood = "idle"
     private var moodTimer = 0f
-    private var actionTimer = 3.2f
+    private var actionTimer = 3.5f
     private var spinTimer = 0f
-    private var spinTotal = 0.68f
+    private var spinTotal = 0.65f
     private var wakeOverrideTimer = 0f
     private var previewSleepTimer = 0f
     private var pettingEnergy = 0f
@@ -187,20 +190,21 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
     private var rubHeartCooldown = 0f
     private var lastActivityElapsedMs = 0L
 
-    // Roaming full-body state
-    private var roamX = 0.5f          // normalized 0.22..0.78
+    // Smooth wake-up body blend & gentle roaming state (prevents snapping/jumping!)
+    private var bodyBlend = 1f
+    private var roamX = 0.5f
     private var roamTargetX = 0.5f
-    private var roamPauseTimer = 2.8f
+    private var roamPauseTimer = 4.2f
     private var facing = 1f
     private var walkPhase = 0f
     private var walkSpeedNorm = 0f
-    private var limbExtend = 0.25f
+    private var limbExtend = 0f
+    private var smoothedHomeY = -1f
 
-    // Parallax horizontal camera offset (-1..+1)
+    // Ultra-calm idle breathing parallax (NO sudden tap whip!)
     private var parallaxX = 0f
-    private var targetParallaxX = 0f
 
-    // Weather-Music Nudge Pill state (character slides aside & points at it!)
+    // Weather-Music Nudge Pill state
     private var nudgeRect = RectF()
     private var nudgeVisible = false
     private var nudgeTimer = 0f
@@ -208,8 +212,8 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
     private var nudgeSuggestedMode = "rain"
     private var nudgeLabel = "🌧 Play Rain?"
 
-    // Storm lightning flash state
-    private var lightningTimer = 6.5f
+    // Gentle thunderstorm flash (capped soft so never hurts eyes or flashes like a blast!)
+    private var lightningTimer = 8.5f
     private var lightningFlash = 0f
 
     private var lastFrameNanos = 0L
@@ -222,57 +226,57 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
     private val rng = Random(SystemClock.elapsedRealtime())
 
     // Fixed zero-GC pools
-    private val stars = Array(64) { i ->
+    private val stars = Array(58) { i ->
         Star(
             x = rng.nextFloat(),
-            y = rng.nextFloat() * 0.62f,
-            r = if (i % 7 == 0) 2.6f + rng.nextFloat() * 1.4f else 1.1f + rng.nextFloat() * 1.7f,
+            y = rng.nextFloat() * 0.68f,
+            r = if (i % 9 == 0) 2.4f + rng.nextFloat() * 1.1f else 1.0f + rng.nextFloat() * 1.6f,
             phase = rng.nextFloat() * (2f * PI.toFloat()),
-            speed = 1.1f + rng.nextFloat() * 2.4f,
-            isCross = (i % 7 == 0)
+            speed = 1.0f + rng.nextFloat() * 2.0f,
+            isCross = (i % 9 == 0)
         )
     }
 
-    private val bubbles = Array(15) {
+    private val bubbles = Array(13) {
         Bubble(
             x = rng.nextFloat(),
             y = rng.nextFloat(),
-            r = 16f + rng.nextFloat() * 24f,
-            speed = 0.025f + rng.nextFloat() * 0.032f,
-            swayAmp = 0.012f + rng.nextFloat() * 0.018f,
-            swayFreq = 0.6f + rng.nextFloat() * 0.8f,
+            r = 15f + rng.nextFloat() * 21f,
+            speed = 0.022f + rng.nextFloat() * 0.026f,
+            swayAmp = 0.010f + rng.nextFloat() * 0.014f,
+            swayFreq = 0.55f + rng.nextFloat() * 0.7f,
             phase = rng.nextFloat() * (2f * PI.toFloat()),
-            alpha = 0.16f + rng.nextFloat() * 0.18f
+            alpha = 0.14f + rng.nextFloat() * 0.16f
         )
     }
 
-    private val rainDrops = Array(42) {
+    private val rainDrops = Array(36) {
         RainDrop(
             x = rng.nextFloat(),
             y = rng.nextFloat(),
-            len = 20f + rng.nextFloat() * 26f,
-            speed = 1.05f + rng.nextFloat() * 0.65f
+            len = 18f + rng.nextFloat() * 22f,
+            speed = 0.95f + rng.nextFloat() * 0.55f
         )
     }
 
-    private val snowFlakes = Array(38) {
+    private val snowFlakes = Array(32) {
         SnowFlake(
             x = rng.nextFloat(),
             y = rng.nextFloat(),
-            r = 2.6f + rng.nextFloat() * 4.4f,
-            speed = 0.06f + rng.nextFloat() * 0.08f,
-            swayAmp = 0.016f + rng.nextFloat() * 0.022f,
+            r = 2.4f + rng.nextFloat() * 3.8f,
+            speed = 0.055f + rng.nextFloat() * 0.07f,
+            swayAmp = 0.014f + rng.nextFloat() * 0.018f,
             phase = rng.nextFloat() * (2f * PI.toFloat())
         )
     }
 
-    private val skyMotes = Array(24) {
+    private val skyMotes = Array(20) {
         SkyMote(
             x = rng.nextFloat(),
-            y = rng.nextFloat() * 0.82f,
-            size = 3.5f + rng.nextFloat() * 6.0f,
-            speedX = (rng.nextFloat() - 0.35f) * 0.035f,
-            speedY = 0.015f + rng.nextFloat() * 0.024f,
+            y = rng.nextFloat() * 0.80f,
+            size = 3.2f + rng.nextFloat() * 5.2f,
+            speedX = (rng.nextFloat() - 0.35f) * 0.028f,
+            speedY = 0.012f + rng.nextFloat() * 0.020f,
             phase = rng.nextFloat() * (2f * PI.toFloat()),
             angle = rng.nextFloat() * 360f
         )
@@ -282,13 +286,27 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
         Cloud(
             x = (i / 5f) + rng.nextFloat() * 0.14f,
             y = 0.10f + (i % 3) * 0.08f,
-            scale = 0.80f + rng.nextFloat() * 0.50f,
-            speed = 0.006f + rng.nextFloat() * 0.006f
+            scale = 0.78f + rng.nextFloat() * 0.45f,
+            speed = 0.005f + rng.nextFloat() * 0.005f
         )
     }
 
-    private val particlePool = Array(64) { VectorParticle() }
-    private val ripplePool = Array(6) { TouchRipple() }
+    // Exact iconic v4.2.0 10-block skyline (zero bitmap cost!)
+    private val classicSkyline = arrayOf(
+        ClassicSkylineBlock(0.08f, intArrayOf(1, 0, 1)),
+        ClassicSkylineBlock(0.14f, intArrayOf(1, 1, 0, 1)),
+        ClassicSkylineBlock(0.11f, intArrayOf(0, 1, 1)),
+        ClassicSkylineBlock(0.17f, intArrayOf(1, 1, 1, 0, 1)),
+        ClassicSkylineBlock(0.09f, intArrayOf(0, 1, 0)),
+        ClassicSkylineBlock(0.15f, intArrayOf(1, 0, 1, 1)),
+        ClassicSkylineBlock(0.12f, intArrayOf(1, 1, 0)),
+        ClassicSkylineBlock(0.16f, intArrayOf(0, 1, 1, 1, 0)),
+        ClassicSkylineBlock(0.10f, intArrayOf(1, 0, 1)),
+        ClassicSkylineBlock(0.13f, intArrayOf(1, 1, 0, 1))
+    )
+
+    private val particlePool = Array(48) { VectorParticle() }
+    private val ringPool = Array(4) { SoftRing() }
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -307,39 +325,46 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
 
     private var cachedSkyKey = ""
     private var cachedSkyH = -1f
+    private var cachedSkyTopColor = 0xFF060918.toInt()
     private var cachedSkyShader: LinearGradient? = null
     private var cachedAuroraH = -1f
     private var cachedAuroraGrad1: LinearGradient? = null
     private var cachedAuroraGrad2: LinearGradient? = null
     private var cachedAuroraGrad3: LinearGradient? = null
 
-    private val moonHaloShader = RadialGradient(
+    private val moonClassicHaloShader = RadialGradient(
         0f, 0f, 100f,
-        intArrayOf(0x70E8F1FF, 0x26A8C5F0, 0x00A8C5F0),
+        intArrayOf(0x88FFF9D6.toInt(), 0x30FFE8A3, 0x00FFE8A3),
+        floatArrayOf(0.24f, 0.62f, 1f),
+        Shader.TileMode.CLAMP
+    )
+    private val moonModernHaloShader = RadialGradient(
+        0f, 0f, 100f,
+        intArrayOf(0x70DCEBFF, 0x26A8C5F0, 0x00A8C5F0),
         floatArrayOf(0.28f, 0.62f, 1f),
         Shader.TileMode.CLAMP
     )
-    private val moonClassicHaloShader = RadialGradient(
-        0f, 0f, 100f,
-        intArrayOf(0x88FFF9D6.toInt(), 0x33FFE8A3, 0x00FFE8A3),
-        floatArrayOf(0.24f, 0.62f, 1f),
+    private val moonModernBodyShader = LinearGradient(
+        -45f, -45f, 45f, 45f,
+        intArrayOf(0xFFFFFEF5.toInt(), 0xFFE6ECF5.toInt(), 0xFFB0BDD1.toInt()),
+        floatArrayOf(0f, 0.56f, 1f),
         Shader.TileMode.CLAMP
     )
     private val moonHybridBodyShader = RadialGradient(
         -12f, -14f, 62f,
-        intArrayOf(0xFFFFFDF0.toInt(), 0xFFF7F2DF.toInt(), 0xFFCFD6E4.toInt()),
+        intArrayOf(0xFFFFFDF0.toInt(), 0xFFF5F0DC.toInt(), 0xFFCFD6E4.toInt()),
         floatArrayOf(0.08f, 0.60f, 1f),
         Shader.TileMode.CLAMP
     )
     private val sunHaloShader = RadialGradient(
         0f, 0f, 100f,
-        intArrayOf(0x90FFEC99.toInt(), 0x36FFD166, 0x00FFD166),
+        intArrayOf(0x90FFEC99.toInt(), 0x32FFD166, 0x00FFD166),
         floatArrayOf(0.22f, 0.62f, 1f),
         Shader.TileMode.CLAMP
     )
     private val bubbleFillShader = RadialGradient(
         -28f, -32f, 120f,
-        intArrayOf(0x5AFFFFFF, 0x1AE0F2FE, 0x2EBAE6FD),
+        intArrayOf(0x52FFFFFF, 0x16E0F2FE, 0x26BAE6FD),
         floatArrayOf(0f, 0.68f, 1f),
         Shader.TileMode.CLAMP
     )
@@ -355,12 +380,12 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
             accessory = obj.optString("accessory", "auto")
             skyMode = obj.optString("skyMode", "auto")
             sizeScale = obj.optDouble("sizeScale", 1.0).toFloat().coerceIn(0.65f, 1.45f)
-            posY = obj.optDouble("posY", 0.56).toFloat().coerceIn(0.30f, 0.78f)
+            posY = obj.optDouble("posY", 0.54).toFloat().coerceIn(0.30f, 0.78f)
             sleepHour = obj.optInt("sleepHour", 23).coerceIn(0, 23)
             wakeHour = obj.optInt("wakeHour", 6).coerceIn(0, 23)
             val prevEnergy = energy
             energy = obj.optString("energy", "normal")
-            if (energy != prevEnergy) actionTimer = 0.2f
+            if (energy != prevEnergy) actionTimer = 0.25f
             showSkyline = obj.optBoolean("showSkyline", true)
             musicMode = obj.optString("musicMode", "off")
             musicVolume = obj.optDouble("musicVolume", 0.45).toFloat()
@@ -459,81 +484,78 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
         widthPx = w
         heightPx = h
         if (orbiX <= 0f) orbiX = w * 0.5f
-        orbiY = h * posY
+        if (orbiY <= 0f) orbiY = h * posY
+        if (smoothedHomeY <= 0f) smoothedHomeY = h * posY
         cachedSkyH = -1f
         cachedAuroraH = -1f
     }
 
     /**
-     * Thermal-Aware Adaptive FPS target:
-     * - Returns 0L (full native VSync 60-120Hz+) during interaction, spin, jumps, or storms.
-     * - Returns 33L (~30 FPS) when calm idle to keep battery cool & launcher zero-lag.
-     * - Returns 50L (~20 FPS) when sleeping.
+     * Smooth & Cool Adaptive FPS:
+     * Caps gently between ~24–60 FPS so there is ZERO jarring jump/whiplash on wake-up or tap,
+     * while keeping tablets super cool and battery-friendly.
      */
     fun getTargetFrameIntervalMs(): Long {
         if (isCurrentlySleeping() && spinTimer <= 0f && abs(orbiVy) < 1f) {
-            return 50L
+            return 42L // calm ~24 FPS sleep
         }
-        val activeRecently = (SystemClock.elapsedRealtime() - lastActivityElapsedMs) < 3500L
-        if (isPointerDown || activeRecently || spinTimer > 0f || abs(orbiVy) > 5f ||
-            lightningFlash > 0.05f || nudgeVisible || walkSpeedNorm > 0.25f) {
-            return 0L
+        val activeRecently = (SystemClock.elapsedRealtime() - lastActivityElapsedMs) < 3000L
+        if (isPointerDown || activeRecently || spinTimer > 0f || abs(orbiVy) > 5f || nudgeVisible) {
+            return 0L // smooth native VSync when interacting
         }
         val w = resolveEffectiveWeather()
-        if (w == "rain" || w == "storm") return 16L // crisp ~60 FPS rain without overheating
-        return 33L
+        if (w == "rain" || w == "storm") return 16L
+        return 25L // calm ~40 FPS idle — super silky with zero heat!
     }
 
     fun triggerDemoTrick() {
         lastActivityElapsedMs = SystemClock.elapsedRealtime()
         previewSleepTimer = 0f
         spinTimer = spinTotal
-        orbiVy = -380f
-        squashX = 0.80f
-        squashY = 1.24f
+        orbiVy = -300f
+        squashX = 0.88f
+        squashY = 1.14f
         limbExtend = 1f
         val moods = arrayOf("happy", "love", "wink", "silly")
-        setMood(moods[rng.nextInt(moods.size)], 2.6f)
-        val pal = creatureRenderer.resolvePalette(petType, skin)
-        emitTapFx(orbiX, orbiY, pal.light, isDouble = true, isLove = false)
+        setMood(moods[rng.nextInt(moods.size)], 2.5f)
+        emitCalmTapFx(orbiX, orbiY, isDouble = true, isLove = false)
     }
 
     fun triggerQuickMood(action: String) {
         lastActivityElapsedMs = SystemClock.elapsedRealtime()
-        val pal = creatureRenderer.resolvePalette(petType, skin)
         when (action) {
             "flip" -> triggerDemoTrick()
             "sleep" -> {
                 if (previewSleepTimer > 0f) {
+                    // Calm gentle wake-up (no violent pop!)
                     previewSleepTimer = 0f
-                    setMood("surprised", 1.8f)
-                    orbiVy = -220f
-                    squashX = 1.18f
-                    squashY = 0.84f
-                    spawnRipple(orbiX, orbiY, pal.light, false)
+                    setMood("happy", 1.8f)
+                    orbiVy = -110f
+                    squashX = 1.07f
+                    squashY = 0.94f
                 } else {
-                    previewSleepTimer = 14f
+                    previewSleepTimer = 16f
                     setMood("idle", 0.1f)
-                    spawnBurst(orbiX + orbiR * 0.4f, orbiY - orbiR * 0.6f, KIND_ZZZ, 0xFFE0E7FF.toInt(), 2)
+                    spawnEmojiBurst(orbiX + orbiR * 0.4f, orbiY - orbiR * 0.6f, "💤", 1)
                 }
             }
             "love" -> {
                 previewSleepTimer = 0f
-                setMood("love", 2.8f)
-                orbiVy = -245f
-                squashX = 1.16f
-                squashY = 0.86f
+                setMood("love", 2.6f)
+                orbiVy = -170f
+                squashX = 1.10f
+                squashY = 0.90f
                 limbExtend = 1f
-                emitTapFx(orbiX, orbiY, 0xFFFF5C8A.toInt(), isDouble = false, isLove = true)
+                emitCalmTapFx(orbiX, orbiY, isDouble = false, isLove = true)
             }
             else -> {
                 previewSleepTimer = 0f
-                setMood("happy", 2.6f)
-                orbiVy = -270f
-                squashX = 1.18f
-                squashY = 0.82f
+                setMood("happy", 2.4f)
+                orbiVy = -180f
+                squashX = 1.11f
+                squashY = 0.90f
                 limbExtend = 1f
-                emitTapFx(orbiX, orbiY, pal.light, isDouble = false, isLove = false)
+                emitCalmTapFx(orbiX, orbiY, isDouble = false, isLove = false)
             }
         }
     }
@@ -544,22 +566,22 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
         lastPointerX = x
         lastPointerY = y
 
-        // 1. Check live Weather-Music Nudge Pill tap FIRST!
+        // 1. Check live Weather-Music Nudge Pill tap
         if (nudgeVisible && nudgeRect.contains(x, y)) {
             musicMode = nudgeSuggestedMode
             nudgeVisible = false
             nudgeDismissedForKey = resolveEffectiveWeather()
-            setMood("happy", 2.6f)
-            orbiVy = -230f
+            setMood("happy", 2.4f)
+            orbiVy = -150f
             limbExtend = 1f
-            spawnRipple(nudgeRect.centerX(), nudgeRect.centerY(), 0xFF38BDF8.toInt(), true)
-            spawnBurst(nudgeRect.centerX(), nudgeRect.centerY(), KIND_SPARKLE, 0xFFBAE6FD.toInt(), 8)
+            spawnSoftRing(nudgeRect.centerX(), nudgeRect.centerY(), 16f, 54f, 0x997DD3FC.toInt())
+            spawnEmojiBurst(nudgeRect.centerX(), nudgeRect.centerY(), "🎵", 2)
             syncResolvedAudio()
             onMusicPillActivated?.invoke(musicMode)
             return
         }
 
-        // 2. Check Interactive Popping Bubbles!
+        // 2. Check Interactive Popping Bubbles (gentle delicate pop — NO huge blast!)
         val W = max(1f, widthPx)
         val H = max(1f, heightPx)
         val tNow = (System.nanoTime() / 1_000_000_000.0).toFloat()
@@ -569,90 +591,78 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
             val by = b.y * H
             if (hypot(x - bx, y - by) <= b.r * 1.48f) {
                 b.popCooldown = 3.2f + rng.nextFloat() * 3.0f
-                b.y = 1.12f
+                b.y = 1.10f
                 b.x = rng.nextFloat()
-                spawnRipple(bx, by, 0xFFA5F3FC.toInt(), false)
-                spawnBurst(bx, by, KIND_DOT, 0xFFE0F2FE.toInt(), 10)
-                spawnBurst(bx, by, KIND_SPARKLE, 0xFFFFFFFF.toInt(), 4)
-                lookAtPoint(bx, by, 1.2f)
+                if (uiStyle != "classic") {
+                    spawnSoftRing(bx, by, b.r * 0.7f, b.r * 1.95f, 0x77BAE6FD)
+                }
+                spawnBurst(bx, by, KIND_DOT, 0xB8E0F2FE.toInt(), 5)
+                lookAtPoint(bx, by, 1.1f)
                 setMood("happy", 1.2f)
                 return
             }
         }
 
-        // 3. Otherwise interact with companion directly!
-        lookAtPoint(x, y, 2.2f)
-        targetTiltDeg = ((x - orbiX) / max(150f, widthPx * 0.5f)).coerceIn(-1f, 1f) * 9f
-        targetParallaxX = ((x / W) - 0.5f) * 2f
+        // 3. Calm interaction with companion (ZERO screen shake / parallax whip!)
+        lookAtPoint(x, y, 1.9f)
+        targetTiltDeg = ((x - orbiX) / max(180f, widthPx * 0.5f)).coerceIn(-1f, 1f) * 4.5f
 
-        val pal = creatureRenderer.resolvePalette(petType, skin)
         if (previewSleepTimer > 0f || (isSleepSchedule() && wakeOverrideTimer <= 0f)) {
+            // Peaceful gentle wake-up (NO jarring jump or blast!)
             previewSleepTimer = 0f
             wakeOverrideTimer = 18f
-            setMood("surprised", 1.9f)
-            orbiVy = -240f
-            squashX = 1.20f
-            squashY = 0.80f
-            spawnRipple(x, y, 0xFFA5B4FC.toInt(), false)
-            spawnEmojiBurst(orbiX, orbiY - orbiR * 0.55f, "💤", 2)
+            setMood("surprised", 1.6f)
+            orbiVy = -115f
+            squashX = 1.07f
+            squashY = 0.93f
+            spawnEmojiBurst(orbiX + orbiR * 0.25f, orbiY - orbiR * 0.55f, "💤", 2)
             return
         }
 
         val now = SystemClock.elapsedRealtime()
-        if (now - lastTapMs < 330L) {
+        if (now - lastTapMs < 320L) {
+            // Smooth joyful v4.2.0 360° backflip!
             spinTimer = spinTotal
-            orbiVy = -410f
-            squashX = 0.80f
-            squashY = 1.24f
+            orbiVy = -310f
+            squashX = 0.88f
+            squashY = 1.14f
             limbExtend = 1f
-            setMood("happy", 2.7f)
-            emitTapFx(x, y, 0xFFFFD43B.toInt(), isDouble = true, isLove = false)
+            setMood("happy", 2.5f)
+            emitCalmTapFx(orbiX, orbiY, isDouble = true, isLove = false)
         } else {
             val moods = arrayOf("happy", "love", "surprised", "wink", "silly")
             val pick = moods[rng.nextInt(moods.size)]
-            setMood(pick, 2.3f)
-            orbiVy = -265f * getEnergyMultiplier()
-            squashX = 1.22f
-            squashY = 0.78f
+            setMood(pick, 2.2f)
+            orbiVy = -205f * getEnergyMultiplier()
+            squashX = 1.13f
+            squashY = 0.87f
             limbExtend = 1f
-            val rColor = if (pick == "love") 0xFFFF5C8A.toInt() else pal.light
-            emitTapFx(x, y, rColor, isDouble = false, isLove = (pick == "love"))
+            emitCalmTapFx(x, y, isDouble = false, isLove = (pick == "love"))
         }
         lastTapMs = now
     }
 
     fun onPointerMove(x: Float, y: Float) {
         lastActivityElapsedMs = SystemClock.elapsedRealtime()
-        lookAtPoint(x, y, 1.5f)
-        if (widthPx > 0f) {
-            targetParallaxX = ((x / widthPx) - 0.5f).coerceIn(-0.5f, 0.5f) * 2f
-        }
+        lookAtPoint(x, y, 1.4f)
         if (!isPointerDown) return
         val dist = hypot(x - lastPointerX, y - lastPointerY)
-        if (dist > 8f) {
-            pettingEnergy += dist * 0.018f
-            targetTiltDeg = ((x - orbiX) / max(150f, widthPx * 0.5f)).coerceIn(-1f, 1f) * 8f
-            if (touchTrail && trailCooldown <= 0f) {
+        if (dist > 10f) {
+            pettingEnergy += dist * 0.015f
+            if (uiStyle != "classic" && touchTrail && trailCooldown <= 0f) {
                 spawnTrailOrb(x, y, creatureRenderer.resolvePalette(petType, skin).light)
-                trailCooldown = 0.025f
+                trailCooldown = 0.045f
             }
-            if (rubHeartCooldown <= 0f) {
-                spawnBurst(x, y - 6f, KIND_DOT, 0xFFFFC2D4.toInt(), 1)
-                rubHeartCooldown = 0.08f
-            }
-            if (pettingEnergy > 1.15f) {
+            if (pettingEnergy > 1.25f) {
                 pettingEnergy = 0f
-                setMood("love", 2.1f)
-                squashX = 1.07f
-                squashY = 0.94f
+                setMood("love", 2.0f)
+                squashX = 1.05f
+                squashY = 0.96f
                 limbExtend = 1f
-                when (fxStyle) {
-                    "classic" -> spawnEmojiBurst(x, y - 16f, "❤️", 3)
-                    "mix" -> {
-                        spawnBurst(x, y - 16f, KIND_HEART, 0xFFFF4D79.toInt(), 2)
-                        spawnEmojiBurst(x, y - 16f, "❤️", 1)
-                    }
-                    else -> spawnBurst(x, y - 16f, KIND_HEART, 0xFFFF4D79.toInt(), 3)
+                if (fxStyle == "vector") {
+                    spawnBurst(x, y - 14f, KIND_HEART, 0xFFFF5C8A.toInt(), 2)
+                } else {
+                    spawnEmojiBurst(x, y - 15f, "❤️", 2)
                 }
             }
         }
@@ -679,7 +689,7 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
 
     private fun getEnergyMultiplier(): Float = when (energy) {
         "chill" -> 0.55f
-        "hyper" -> 1.85f
+        "hyper" -> 1.65f
         else -> 1.0f
     }
 
@@ -696,70 +706,59 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
         lookHoldTimer = hold
     }
 
-    private fun emitTapFx(x: Float, y: Float, color: Int, isDouble: Boolean, isLove: Boolean) {
+    // Gentle, calm v4.2.0-inspired tap bursts — zero explosive rings or screen clutter!
+    private fun emitCalmTapFx(x: Float, y: Float, isDouble: Boolean, isLove: Boolean) {
         val pal = creatureRenderer.resolvePalette(petType, skin)
-        when (fxStyle) {
-            "classic" -> {
-                val em = when { isDouble -> "✨"; isLove -> "❤️"; else -> "⭐" }
-                spawnEmojiBurst(x, y, em, if (isDouble) 9 else 6)
-            }
-            "vector" -> {
-                spawnRipple(x, y, color, isDouble)
-                spawnBurst(
-                    x, y,
-                    if (isLove) KIND_HEART else KIND_SPARKLE,
-                    if (isLove) 0xFFFF4D79.toInt() else (if (isDouble) 0xFFFFF3A8.toInt() else 0xFFFFE57F.toInt()),
-                    if (isDouble) 12 else 7
-                )
-                spawnBurst(x, y, KIND_DOT, if (isDouble) pal.main else 0xFFFFFFFF.toInt(), if (isDouble) 6 else 4)
-            }
-            else -> {
-                spawnRipple(x, y, color, isDouble)
-                spawnBurst(
-                    x, y,
-                    if (isLove) KIND_HEART else KIND_SPARKLE,
-                    if (isLove) 0xFFFF4D79.toInt() else (if (isDouble) 0xFFFFF3A8.toInt() else 0xFFFFE57F.toInt()),
-                    if (isDouble) 8 else 5
-                )
-                spawnBurst(x, y, KIND_DOT, if (isDouble) pal.main else 0xFFFFFFFF.toInt(), 4)
-                val em = when { isDouble -> "✨"; isLove -> "❤️"; else -> "⭐" }
-                spawnEmojiBurst(x, y, em, if (isDouble) 4 else 2)
-            }
+        if (uiStyle == "classic" || fxStyle == "classic") {
+            val em = when { isDouble -> "✨"; isLove -> "❤️"; else -> "⭐" }
+            spawnEmojiBurst(x, y, em, if (isDouble) 7 else 4)
+        } else if (fxStyle == "vector") {
+            spawnSoftRing(x, y, 10f, if (isDouble) 72f else 48f, if (isLove) 0x88FF5C8A.toInt() else 0x80FFFFFF.toInt())
+            spawnBurst(
+                x, y,
+                if (isLove) KIND_HEART else KIND_SPARKLE,
+                if (isLove) 0xFFFF5C8A.toInt() else (if (isDouble) 0xFFFFF3A8.toInt() else pal.light),
+                if (isDouble) 6 else 4
+            )
+        } else {
+            // Hybrid Mix: very delicate tiny ring + calm emojis
+            spawnSoftRing(x, y, 10f, if (isDouble) 62f else 40f, 0x55FFFFFF)
+            val em = when { isDouble -> "✨"; isLove -> "❤️"; else -> "⭐" }
+            spawnEmojiBurst(x, y, em, if (isDouble) 4 else 2)
+            spawnBurst(x, y, KIND_SPARKLE, pal.light, if (isDouble) 4 else 2)
         }
     }
 
-    private fun spawnRipple(x: Float, y: Float, color: Int, isDouble: Boolean) {
-        for (rip in ripplePool) {
-            if (!rip.active) {
-                rip.active = true; rip.x = x; rip.y = y; rip.life = 1f
-                rip.maxRadius = if (isDouble) min(widthPx, heightPx) * 0.34f else min(widthPx, heightPx) * 0.22f
-                rip.color = color; rip.isDouble = isDouble
+    private fun spawnSoftRing(x: Float, y: Float, startR: Float, maxR: Float, color: Int) {
+        for (ring in ringPool) {
+            if (!ring.active) {
+                ring.active = true; ring.x = x; ring.y = y
+                ring.life = 1f; ring.startRadius = startR; ring.maxRadius = maxR; ring.color = color
                 return
             }
         }
-        val rip = ripplePool[0]
-        rip.active = true; rip.x = x; rip.y = y; rip.life = 1f
-        rip.maxRadius = if (isDouble) min(widthPx, heightPx) * 0.34f else min(widthPx, heightPx) * 0.22f
-        rip.color = color; rip.isDouble = isDouble
+        val ring = ringPool[0]
+        ring.active = true; ring.x = x; ring.y = y
+        ring.life = 1f; ring.startRadius = startR; ring.maxRadius = maxR; ring.color = color
     }
 
     private fun spawnBurst(x: Float, y: Float, kind: Int, color: Int, count: Int) {
         var spawned = 0
         for (p in particlePool) {
             if (!p.active) {
-                val ang = if (kind == KIND_ZZZ) (-PI.toFloat() * 0.35f) + (rng.nextFloat() - 0.5f) * 0.35f
-                else (-PI.toFloat() / 2f) + (rng.nextFloat() - 0.5f) * 2.8f
-                val spd = when (kind) { KIND_ZZZ -> 48f + rng.nextFloat() * 22f; KIND_DOT -> 110f + rng.nextFloat() * 190f; else -> 95f + rng.nextFloat() * 175f }
+                val ang = if (kind == KIND_ZZZ) (-PI.toFloat() * 0.35f) + (rng.nextFloat() - 0.5f) * 0.3f
+                else (-PI.toFloat() / 2f) + (rng.nextFloat() - 0.5f) * 2.4f
+                val spd = when (kind) { KIND_ZZZ -> 42f + rng.nextFloat() * 18f; KIND_DOT -> 55f + rng.nextFloat() * 85f; else -> 65f + rng.nextFloat() * 90f }
                 p.active = true
-                p.x = x + (rng.nextFloat() - 0.5f) * 26f
-                p.y = y + (rng.nextFloat() - 0.5f) * 20f
+                p.x = x + (rng.nextFloat() - 0.5f) * 22f
+                p.y = y + (rng.nextFloat() - 0.5f) * 16f
                 p.vx = cos(ang) * spd
-                p.vy = sin(ang) * spd - (if (kind == KIND_ZZZ) 25f else 45f)
+                p.vy = sin(ang) * spd - (if (kind == KIND_ZZZ) 20f else 28f)
                 p.life = 1f
-                p.decay = when (kind) { KIND_ZZZ -> 0.55f + rng.nextFloat() * 0.2f; KIND_DOT -> 1.15f + rng.nextFloat() * 0.55f; else -> 0.85f + rng.nextFloat() * 0.45f }
-                p.size = when (kind) { KIND_HEART -> 13f + rng.nextFloat() * 9f; KIND_SPARKLE -> 10f + rng.nextFloat() * 10f; KIND_ZZZ -> 22f + rng.nextFloat() * 10f; else -> 4.5f + rng.nextFloat() * 4.5f }
+                p.decay = when (kind) { KIND_ZZZ -> 0.58f + rng.nextFloat() * 0.18f; KIND_DOT -> 1.45f + rng.nextFloat() * 0.45f; else -> 1.05f + rng.nextFloat() * 0.35f }
+                p.size = when (kind) { KIND_HEART -> 11f + rng.nextFloat() * 6f; KIND_SPARKLE -> 9f + rng.nextFloat() * 7f; KIND_ZZZ -> 22f + rng.nextFloat() * 8f; else -> 3.8f + rng.nextFloat() * 3.5f }
                 p.rot = rng.nextFloat() * 360f
-                p.rotSpeed = (rng.nextFloat() - 0.5f) * 180f
+                p.rotSpeed = (rng.nextFloat() - 0.5f) * 120f
                 p.color = color; p.kind = kind
                 spawned++
                 if (spawned >= count) return
@@ -771,14 +770,14 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
         var spawned = 0
         for (p in particlePool) {
             if (!p.active) {
-                val ang = (-PI.toFloat() / 2f) + (rng.nextFloat() - 0.5f) * 2.5f
-                val spd = 85f + rng.nextFloat() * 145f
+                val ang = (-PI.toFloat() / 2f) + (rng.nextFloat() - 0.5f) * 2.2f
+                val spd = 65f + rng.nextFloat() * 105f
                 p.active = true
-                p.x = x + (rng.nextFloat() - 0.5f) * 32f
-                p.y = y + (rng.nextFloat() - 0.5f) * 20f
-                p.vx = cos(ang) * spd; p.vy = sin(ang) * spd - 40f
-                p.life = 1f; p.decay = 0.80f + rng.nextFloat() * 0.42f
-                p.size = 28f + rng.nextFloat() * 16f
+                p.x = x + (rng.nextFloat() - 0.5f) * 26f
+                p.y = y + (rng.nextFloat() - 0.5f) * 16f
+                p.vx = cos(ang) * spd; p.vy = sin(ang) * spd - 28f
+                p.life = 1f; p.decay = 0.85f + rng.nextFloat() * 0.38f
+                p.size = 22f + rng.nextFloat() * 12f
                 p.rot = 0f; p.rotSpeed = 0f
                 p.color = Color.WHITE; p.kind = KIND_EMOJI; p.emoji = symbol
                 spawned++
@@ -791,11 +790,11 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
         for (p in particlePool) {
             if (!p.active) {
                 p.active = true
-                p.x = x + (rng.nextFloat() - 0.5f) * 8f
-                p.y = y + (rng.nextFloat() - 0.5f) * 8f
-                p.vx = (rng.nextFloat() - 0.5f) * 28f; p.vy = -18f - rng.nextFloat() * 24f
-                p.life = 0.9f; p.decay = 2.0f + rng.nextFloat() * 0.6f
-                p.size = 10f + rng.nextFloat() * 6f
+                p.x = x + (rng.nextFloat() - 0.5f) * 6f
+                p.y = y + (rng.nextFloat() - 0.5f) * 6f
+                p.vx = (rng.nextFloat() - 0.5f) * 18f; p.vy = -12f - rng.nextFloat() * 16f
+                p.life = 0.85f; p.decay = 2.4f + rng.nextFloat() * 0.6f
+                p.size = 7.5f + rng.nextFloat() * 4.5f
                 p.rot = 0f; p.rotSpeed = 0f
                 p.color = color; p.kind = KIND_TRAIL
                 return
@@ -823,15 +822,27 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
         }
     }
 
+    private fun resetPaintStates() {
+        fillPaint.shader = null
+        fillPaint.alpha = 255
+        strokePaint.shader = null
+        strokePaint.alpha = 255
+        textPaint.alpha = 255
+    }
+
     fun renderFrame(canvas: Canvas, frameTimeNanos: Long) {
         val W = if (widthPx > 0f) widthPx else canvas.width.toFloat()
         val H = if (heightPx > 0f) heightPx else canvas.height.toFloat()
         if (W <= 0f || H <= 0f) return
 
+        // Reset paints at start of EVERY frame — guarantees ZERO alpha leak / black flicker bug!
+        resetPaintStates()
+
         if (lastFrameNanos == 0L) lastFrameNanos = frameTimeNanos
         val rawDt = (frameTimeNanos - lastFrameNanos) / 1_000_000_000f
         lastFrameNanos = frameTimeNanos
-        val dt = rawDt.coerceIn(0.001f, 0.055f)
+        // Clamp dt strictly <= 0.033f so waking from sleep or frame skip NEVER snaps physics!
+        val dt = rawDt.coerceIn(0.001f, 0.033f)
         val t = (frameTimeNanos / 1_000_000_000.0).toFloat()
 
         if (wakeOverrideTimer > 0f) wakeOverrideTimer = max(0f, wakeOverrideTimer - dt)
@@ -844,90 +855,92 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
         val worldKey = resolveWorldKey(weather, season)
         val skyKey = resolveSkyKey(worldKey)
         val sleeping = isCurrentlySleeping()
+        val isClassic = (uiStyle == "classic")
 
-        // Smooth thunderstorm lightning flash
+        // Very gentle storm flash (capped soft at 0.22 alpha so zero "blast" strobe!)
         if (weather == "storm" && !sleeping) {
             lightningTimer -= dt
             if (lightningTimer <= 0f) {
                 lightningFlash = 1f
-                lightningTimer = 6.5f + rng.nextFloat() * 7.5f
-                orbiVy = -140f
+                lightningTimer = 9f + rng.nextFloat() * 8f
             }
         }
-        if (lightningFlash > 0f) lightningFlash = max(0f, lightningFlash - dt * 2.4f)
+        if (lightningFlash > 0f) lightningFlash = max(0f, lightningFlash - dt * 3.0f)
 
-        // Update weather-audio side-nudge pill
         updateWeatherAudioNudge(weather, sleeping, dt)
 
-        // Smooth gentle idle parallax drift when user isn't dragging
-        if (!isPointerDown) {
-            targetParallaxX = sin(t * 0.25f) * 0.28f
-        }
-        parallaxX = damp(parallaxX, targetParallaxX, 3.8f, dt)
+        // Rock-steady Classic background; ultra-calm slow idle breathing drift in Hybrid/Modern (ZERO tap shake!)
+        parallaxX = if (isClassic) 0f else sin(t * 0.22f) * 0.26f
 
-        // Companion size & ground position
-        val baseSpan = if (W > H) min(W * 0.30f, H * 0.42f) else min(W, H) * 0.46f
-        val targetR = baseSpan * (if (sleeping) 0.40f else 0.48f) * sizeScale
-        orbiR = damp(orbiR, targetR, 6f, dt)
+        val baseSpan = if (W > H) min(W * 0.34f, H * 0.44f) else min(W, H) * 0.50f
+        val targetR = baseSpan * (if (sleeping) 0.40f else 0.49f) * sizeScale
+        orbiR = damp(orbiR, targetR, 4.5f, dt)
 
-        // Full-body roaming across screen width (slides left cleanly if Weather Music Pill is visible!)
         val groundY = if (worldKey == "beach") H * 0.84f else if (worldKey == "ocean") H * posY else H * 0.90f
+        val wantsRoam = !isClassic && fullBodyRoam && !sleeping && worldKey != "ocean"
+
         if (nudgeVisible) {
-            roamTargetX = 0.32f
+            roamTargetX = 0.34f
             facing = 1f
-        } else if (fullBodyRoam && !sleeping && worldKey != "ocean") {
+        } else if (wantsRoam) {
             roamPauseTimer -= dt * getEnergyMultiplier()
             if (roamPauseTimer <= 0f) {
-                roamTargetX = 0.26f + rng.nextFloat() * 0.48f
-                roamPauseTimer = 3.6f + rng.nextFloat() * 3.8f
+                roamTargetX = 0.30f + rng.nextFloat() * 0.40f
+                roamPauseTimer = 4.6f + rng.nextFloat() * 4.0f
             }
         } else if (worldKey == "ocean" && !sleeping) {
-            roamTargetX = 0.5f + sin(t * 0.42f) * 0.22f
-            facing = if (cos(t * 0.42f) >= 0f) 1f else -1f
+            roamTargetX = 0.5f + sin(t * 0.38f) * 0.20f
+            facing = if (cos(t * 0.38f) >= 0f) 1f else -1f
         } else {
             roamTargetX = 0.5f
         }
 
         val dxRoam = roamTargetX - roamX
-        if (abs(dxRoam) > 0.01f && !sleeping) {
-            val step = dxRoam.coerceIn(-1f, 1f) * dt * (if (worldKey == "ocean") 0.14f else 0.10f * getEnergyMultiplier())
+        if (abs(dxRoam) > 0.008f && !sleeping) {
+            val speedFactor = if (nudgeVisible) 0.14f else (if (worldKey == "ocean") 0.12f else 0.08f * getEnergyMultiplier())
+            val step = dxRoam.coerceIn(-1f, 1f) * dt * speedFactor
             if (abs(step) >= abs(dxRoam)) roamX = roamTargetX else roamX += step
             if (worldKey != "ocean") facing = if (dxRoam >= 0f) 1f else -1f
-            walkSpeedNorm = damp(walkSpeedNorm, 1f, 7f, dt)
-            walkPhase += dt * (if (worldKey == "ocean") 5.5f else 9.5f * getEnergyMultiplier())
+            walkSpeedNorm = damp(walkSpeedNorm, 1f, 5.5f, dt)
+            walkPhase += dt * (if (worldKey == "ocean") 4.8f else 7.8f * getEnergyMultiplier())
         } else {
-            walkSpeedNorm = damp(walkSpeedNorm, 0f, 6f, dt)
+            walkSpeedNorm = damp(walkSpeedNorm, 0f, 5.5f, dt)
         }
 
-        // Cute pop-out limbs extend smoothly for ORBI during hops, nudges, moods, or walking!
+        // Smooth bodyBlend prevents ANY snapping when waking up or switching Classic/Hybrid/Modern!
+        val wantBody = !isClassic && petType != "orbi" && fullBodyRoam && !sleeping && worldKey != "ocean"
+        bodyBlend = damp(bodyBlend, if (wantBody) 1f else 0f, 3.8f, dt)
+
         val wantLimbs = orbiLimbs && !sleeping &&
             (nudgeVisible || mood != "idle" || spinTimer > 0f || abs(orbiVy) > 15f || walkSpeedNorm > 0.2f)
-        limbExtend = damp(limbExtend, if (wantLimbs) 1f else 0.0f, 7f, dt)
+        limbExtend = damp(limbExtend, if (wantLimbs) 1f else 0f, 5.5f, dt)
 
-        val homeX = W * roamX
-        val homeY = if (fullBodyRoam && !sleeping && worldKey != "ocean" && petType != "orbi" && !creatureRenderer.isBird(petType)) {
+        // Smooth homeY interpolation — zero sudden drop when waking up!
+        val targetHomeY = if (wantBody && !creatureRenderer.isBird(petType)) {
             groundY - orbiR * 1.12f
         } else {
             H * posY
         }
-        val floatFreq = if (sleeping) 1.4f else 2.25f * getEnergyMultiplier()
-        val floatAmp = if (sleeping) 4f else if (worldKey == "ocean") 14f else 8f
-        val floatOffset = sin(t * floatFreq) * floatAmp + (if (walkSpeedNorm > 0.1f) abs(sin(walkPhase)) * -6f else 0f)
+        smoothedHomeY = if (smoothedHomeY <= 0f) targetHomeY else damp(smoothedHomeY, targetHomeY, 3.8f, dt)
 
-        orbiVy += 1080f * dt
+        val floatFreq = if (sleeping) 1.4f else 2.25f * getEnergyMultiplier()
+        val floatAmp = if (sleeping) 4f else if (worldKey == "ocean") 12f else 8f
+        val floatOffset = sin(t * floatFreq) * floatAmp + (if (walkSpeedNorm > 0.1f) abs(sin(walkPhase)) * -4.5f else 0f)
+
+        orbiVy += 960f * dt
         orbiY += orbiVy * dt
-        if (orbiY >= homeY + floatOffset) {
-            if (orbiVy > 130f) {
-                squashX = 1.18f; squashY = 0.84f
-                if (orbiVy > 320f) spawnRipple(orbiX, homeY + orbiR * 0.92f, 0x99FFFFFF.toInt(), false)
+        if (orbiY >= smoothedHomeY + floatOffset) {
+            if (orbiVy > 140f) {
+                squashX = 1.10f
+                squashY = 0.90f
             }
-            orbiY = homeY + floatOffset
+            orbiY = smoothedHomeY + floatOffset
             orbiVy = 0f
         }
-        orbiX = damp(orbiX, homeX, 5.5f, dt)
-        squashX = damp(squashX, 1f, 9f, dt)
-        squashY = damp(squashY, 1f, 9f, dt)
-        tiltDeg = damp(tiltDeg, targetTiltDeg, 8f, dt)
+        orbiX = damp(orbiX, W * roamX, 4.5f, dt)
+        squashX = damp(squashX, 1f, 8.5f, dt)
+        squashY = damp(squashY, 1f, 8.5f, dt)
+        tiltDeg = damp(tiltDeg, targetTiltDeg, 7f, dt)
 
         if (spinTimer > 0f) spinTimer = max(0f, spinTimer - dt)
         val spinAngleDeg = if (spinTimer > 0f) {
@@ -945,8 +958,8 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
             targetLookX = damp(targetLookX, if (nudgeVisible) 0.9f else 0f, 2.5f, dt)
             targetLookY = damp(targetLookY, 0f, 2.5f, dt)
         }
-        lookX = damp(lookX, targetLookX, 7.5f, dt)
-        lookY = damp(lookY, targetLookY, 7.5f, dt)
+        lookX = damp(lookX, targetLookX, 7f, dt)
+        lookY = damp(lookY, targetLookY, 7f, dt)
 
         blinkTimer -= dt
         if (blinkTimer <= 0f) {
@@ -956,52 +969,55 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
 
         actionTimer -= dt * getEnergyMultiplier()
         if (actionTimer <= 0f) {
-            actionTimer = 3.2f + rng.nextFloat() * 3.5f
+            actionTimer = 3.4f + rng.nextFloat() * 3.4f
             if (sleeping) {
-                spawnBurst(orbiX + orbiR * 0.4f, orbiY - orbiR * 0.65f, KIND_ZZZ, 0xFFE0E7FF.toInt(), 1)
+                spawnEmojiBurst(orbiX + orbiR * 0.4f, orbiY - orbiR * 0.6f, "💤", 1)
             } else {
                 val roll = rng.nextFloat()
                 when {
-                    roll < 0.45f -> {
-                        targetLookX = (rng.nextFloat() - 0.5f) * 1.5f
-                        targetLookY = (rng.nextFloat() - 0.5f) * 1.0f
+                    roll < 0.48f -> {
+                        targetLookX = (rng.nextFloat() - 0.5f) * 1.4f
+                        targetLookY = (rng.nextFloat() - 0.5f) * 0.9f
                         lookHoldTimer = 1.6f
                     }
-                    roll < 0.78f -> {
+                    roll < 0.80f -> {
                         val autoMoods = arrayOf("happy", "wink", "love", "silly")
-                        setMood(autoMoods[rng.nextInt(autoMoods.size)], 1.9f)
+                        setMood(autoMoods[rng.nextInt(autoMoods.size)], 1.8f)
                     }
                     else -> {
-                        orbiVy = -205f
-                        squashX = 0.89f; squashY = 1.13f
+                        orbiVy = -170f
+                        squashX = 0.92f; squashY = 1.09f
                     }
                 }
             }
         }
 
-        // =================== DRAW LAYERS ===================
-        drawSkyGradientAndCelestial(canvas, W, H, t, dt, skyKey, worldKey, weather, season)
+        // =================== DRAW LAYERS (explicit opaque base + reset alpha!) ===================
+        drawSkyGradientAndCelestial(canvas, W, H, t, dt, skyKey, worldKey, weather, season, isClassic)
 
-        // Pre-rendered 3-Layer 3D Parallax Scenery (City / Summer Beach / Ocean Reef)
-        if (showSkyline || worldKey != "city") {
-            worldCache.ensureWorld(worldKey, skyKey, season, W.toInt(), H.toInt())
+        if (isClassic && worldKey == "city") {
+            // Iconic v4.2.0 minimal calm skyline (zero bitmap overdraw, rock-steady!)
+            if (showSkyline) drawClassicV42Skyline(canvas, W, H, skyKey)
+        } else if (showSkyline || worldKey != "city") {
+            worldCache.ensureWorld(worldKey, skyKey, season, uiStyle, W.toInt(), H.toInt())
             val ov = worldCache.overscanPx
-            drawParallaxLayer(canvas, worldCache.farBitmap, W, H, ov, -parallaxX * ov * 0.28f)
-            drawParallaxLayer(canvas, worldCache.midBitmap, W, H, ov, -parallaxX * ov * 0.58f)
-            drawParallaxLayer(canvas, worldCache.nearBitmap, W, H, ov, -parallaxX * ov * 0.95f)
+            val topY = H * worldCache.layerTopFrac
+            drawCroppedParallaxLayer(canvas, worldCache.farBitmap, W, H, topY, ov, -parallaxX * ov * 0.25f)
+            drawCroppedParallaxLayer(canvas, worldCache.midBitmap, W, H, topY, ov, -parallaxX * ov * 0.55f)
+            drawCroppedParallaxLayer(canvas, worldCache.nearBitmap, W, H, topY, ov, -parallaxX * ov * 0.92f)
         }
 
-        // Interactive Popping Bubbles (Animals, Birds, Beach, Ocean!)
-        drawBubbles(canvas, W, H, t, dt, skyKey)
+        resetPaintStates()
+        drawBubbles(canvas, W, H, t, dt, skyKey, isClassic)
 
-        // Ambient Weather Particles behind/around companion
         if (worldKey != "ocean") {
+            resetPaintStates()
             drawWeatherEffects(canvas, W, H, t, dt, weather, season)
         }
 
-        drawRipples(canvas, dt)
+        resetPaintStates()
+        drawSoftRings(canvas, dt)
 
-        // Draw 3D Companion
         creatureRenderer.drawCreature(
             canvas,
             OrbiCreatureRenderer.DrawParams(
@@ -1034,29 +1050,68 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
                 facing = facing,
                 limbExtend = limbExtend,
                 pointingSide = if (nudgeVisible) 1 else 0,
+                bodyBlend = bodyBlend,
                 lightningFlash = lightningFlash,
                 timeSec = t
             )
         )
 
-        // Draw Floating Weather-Music Toggle Pill when companion points to it!
+        resetPaintStates()
         if (nudgeVisible) {
             drawWeatherMusicPill(canvas, W, H, t)
         }
 
-        // Subtle lightning sky flash
-        if (lightningFlash > 0.02f) {
-            fillPaint.color = Color.argb((lightningFlash * 105f).toInt(), 224, 242, 254)
+        if (lightningFlash > 0.04f) {
+            fillPaint.color = Color.argb((lightningFlash * 42f).toInt(), 224, 242, 254)
             canvas.drawRect(0f, 0f, W, H, fillPaint)
+            fillPaint.alpha = 255
         }
 
+        resetPaintStates()
         drawParticles(canvas, dt)
+        resetPaintStates()
     }
 
-    private fun drawParallaxLayer(canvas: Canvas, bmp: android.graphics.Bitmap?, W: Float, H: Float, overscan: Float, shiftX: Float) {
+    private fun drawCroppedParallaxLayer(
+        canvas: Canvas,
+        bmp: android.graphics.Bitmap?,
+        W: Float,
+        H: Float,
+        topY: Float,
+        overscan: Float,
+        shiftX: Float
+    ) {
         if (bmp == null || bmp.isRecycled) return
-        dstRect.set(-overscan + shiftX, 0f, W + overscan + shiftX, H)
+        dstRect.set(-overscan + shiftX, topY, W + overscan + shiftX, H)
         canvas.drawBitmap(bmp, null, dstRect, bitmapPaint)
+    }
+
+    private fun drawClassicV42Skyline(canvas: Canvas, W: Float, H: Float, skyKey: String) {
+        val isDark = skyKey == "night" || skyKey == "aurora" || skyKey == "sunset"
+        val baseH = H * 0.11f
+        val bw = W / classicSkyline.size.toFloat()
+        val bodyCol = if (isDark) 0xE00B1226.toInt() else 0x6218345C
+
+        for (idx in classicSkyline.indices) {
+            val b = classicSkyline[idx]
+            val x = idx * bw
+            val h = baseH * (0.65f + b.h * 4.2f)
+            fillPaint.color = bodyCol
+            canvas.drawRect(x - 1f, H - h, x + bw + 1f, H, fillPaint)
+
+            if (isDark) {
+                fillPaint.color = 0x6BFFE082
+                for (wi in b.win.indices) {
+                    if (b.win[wi] == 1) {
+                        val wx = x + bw * 0.28f + (wi % 2) * (bw * 0.32f)
+                        val wy = H - h + 18f + (wi / 2) * 20f
+                        if (wy < H - 10f) {
+                            canvas.drawRect(wx, wy, wx + 6f, wy + 9f, fillPaint)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private fun drawSkyGradientAndCelestial(
@@ -1068,26 +1123,36 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
         skyKey: String,
         worldKey: String,
         weather: String,
-        season: String
+        season: String,
+        isClassic: Boolean
     ) {
-        val cacheKey = "$skyKey|$weather"
+        val cacheKey = "$skyKey|$weather|$worldKey|$uiStyle"
         if (cachedSkyShader == null || cachedSkyKey != cacheKey || cachedSkyH != H) {
             val cols = when {
                 worldKey == "ocean" -> intArrayOf(0xFF0077B6.toInt(), 0xFF023E8A.toInt(), 0xFF03045E.toInt())
                 weather == "storm" -> intArrayOf(0xFF0B1120.toInt(), 0xFF1E293B.toInt(), 0xFF334155.toInt())
                 weather == "rain" && skyKey == "day" -> intArrayOf(0xFF334155.toInt(), 0xFF475569.toInt(), 0xFF94A3B8.toInt())
-                skyKey == "sunrise" -> intArrayOf(0xFFFF7B54.toInt(), 0xFFFFB26B.toInt(), 0xFFFFE5A5.toInt())
-                skyKey == "sunset" -> intArrayOf(0xFF2B124C.toInt(), 0xFFB83B5E.toInt(), 0xFFF08A5D.toInt())
-                skyKey == "night" -> intArrayOf(0xFF040714.toInt(), 0xFF0B1633.toInt(), 0xFF162850.toInt())
-                skyKey == "aurora" -> intArrayOf(0xFF040D14.toInt(), 0xFF0A2E38.toInt(), 0xFF12525E.toInt())
-                skyKey == "pastel" -> intArrayOf(0xFFFAD0E4.toInt(), 0xFFE5CCFF.toInt(), 0xFFC8E4FF.toInt())
-                else -> intArrayOf(0xFF1A8FE3.toInt(), 0xFF56CCF2.toInt(), 0xFFBEF2FA.toInt())
+                skyKey == "sunrise" -> intArrayOf(0xFFFF7E5F.toInt(), 0xFFFEB47B.toInt(), 0xFFFFE29F.toInt())
+                skyKey == "sunset" -> intArrayOf(0xFF2C1654.toInt(), 0xFFB83B5E.toInt(), 0xFFF08A5D.toInt())
+                skyKey == "night" -> if (uiStyle == "modern") {
+                    intArrayOf(0xFF02040D.toInt(), 0xFF08122E.toInt(), 0xFF11234A.toInt())
+                } else {
+                    // Exact beloved v4.2.0 luminous midnight palette!
+                    intArrayOf(0xFF060918.toInt(), 0xFF0F1B3D.toInt(), 0xFF1B2E59.toInt())
+                }
+                skyKey == "aurora" -> intArrayOf(0xFF050B14.toInt(), 0xFF0B2E3B.toInt(), 0xFF14535E.toInt())
+                skyKey == "pastel" -> intArrayOf(0xFFF8BBD0.toInt(), 0xFFE1BEE7.toInt(), 0xFFBBDEFB.toInt())
+                else -> intArrayOf(0xFF1E90FF.toInt(), 0xFF56CCF2.toInt(), 0xFFB2EBF2.toInt())
             }
-            cachedSkyShader = LinearGradient(0f, 0f, 0f, H, cols, floatArrayOf(0f, 0.56f, 1f), Shader.TileMode.CLAMP)
+            cachedSkyTopColor = cols[0]
+            cachedSkyShader = LinearGradient(0f, 0f, 0f, H, cols, floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
             cachedSkyKey = cacheKey
             cachedSkyH = H
         }
 
+        // Solid opaque background wipe FIRST (impossible for sky to ever flash black!)
+        canvas.drawColor(cachedSkyTopColor)
+        fillPaint.alpha = 255
         fillPaint.shader = cachedSkyShader
         canvas.drawRect(0f, 0f, W, H, fillPaint)
         fillPaint.shader = null
@@ -1096,20 +1161,19 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
 
         when (skyKey) {
             "night" -> {
-                // STARS STRICTLY IN NIGHT MODE ONLY
                 if (weather != "storm" && weather != "rain") {
                     for (s in stars) {
                         val tw = 0.35f + 0.65f * (0.5f + 0.5f * sin(t * s.speed + s.phase))
                         val sx = s.x * W
                         val sy = s.y * H
                         fillPaint.color = Color.WHITE
-                        fillPaint.alpha = (tw * 245f).toInt().coerceIn(0, 255)
+                        fillPaint.alpha = (tw * 240f).toInt().coerceIn(0, 255)
                         canvas.drawCircle(sx, sy, s.r, fillPaint)
-                        if (s.isCross) {
+                        if (s.isCross && !isClassic) {
                             strokePaint.color = Color.WHITE
-                            strokePaint.alpha = (tw * 185f).toInt().coerceIn(0, 255)
-                            strokePaint.strokeWidth = 1.6f
-                            val arm = s.r * 2.8f
+                            strokePaint.alpha = (tw * 180f).toInt().coerceIn(0, 255)
+                            strokePaint.strokeWidth = 1.5f
+                            val arm = s.r * 2.6f
                             canvas.drawLine(sx - arm, sy, sx + arm, sy, strokePaint)
                             canvas.drawLine(sx, sy - arm, sx, sy + arm, strokePaint)
                         }
@@ -1117,35 +1181,36 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
                     fillPaint.alpha = 255
                     strokePaint.alpha = 255
 
-                    val cycle = (t * 0.12f) % 1f
-                    if (cycle < 0.12f) {
-                        val sp = cycle / 0.12f
+                    val cycle = (t * 0.13f) % 1f
+                    if (cycle < 0.13f) {
+                        val sp = cycle / 0.13f
                         val sx = W * (0.86f - sp * 0.56f)
-                        val sy = H * (0.08f + sp * 0.20f)
+                        val sy = H * (0.09f + sp * 0.20f)
                         strokePaint.color = 0xCCFFFFFF.toInt()
-                        strokePaint.strokeWidth = 2.6f
-                        canvas.drawLine(sx, sy, sx + 68f, sy - 26f, strokePaint)
+                        strokePaint.strokeWidth = 2.2f
+                        canvas.drawLine(sx, sy, sx + 58f, sy - 22f, strokePaint)
                         fillPaint.color = Color.WHITE
-                        canvas.drawCircle(sx, sy, 3.2f, fillPaint)
+                        canvas.drawCircle(sx, sy, 2.8f, fillPaint)
                     }
                 }
-                drawMoon(canvas, W * 0.78f, H * 0.165f, min(W, H) * 0.068f)
+                drawMoon(canvas, W * 0.80f, H * 0.16f, min(W, H) * 0.066f)
             }
 
             "aurora" -> {
                 if (cachedAuroraH != H || cachedAuroraGrad1 == null) {
                     cachedAuroraH = H
-                    cachedAuroraGrad1 = LinearGradient(0f, H * 0.06f, 0f, H * 0.52f, intArrayOf(0x0034D399, 0x5534D399, 0x2234D399, 0x0034D399), floatArrayOf(0f, 0.35f, 0.72f, 1f), Shader.TileMode.CLAMP)
-                    cachedAuroraGrad2 = LinearGradient(0f, H * 0.10f, 0f, H * 0.56f, intArrayOf(0x0038BDF8, 0x4E38BDF8, 0x1E2DD4BF, 0x0038BDF8), floatArrayOf(0f, 0.40f, 0.75f, 1f), Shader.TileMode.CLAMP)
-                    cachedAuroraGrad3 = LinearGradient(0f, H * 0.12f, 0f, H * 0.58f, intArrayOf(0x00818CF8, 0x45818CF8, 0x18A855F7, 0x00818CF8), floatArrayOf(0f, 0.38f, 0.76f, 1f), Shader.TileMode.CLAMP)
+                    cachedAuroraGrad1 = LinearGradient(0f, H * 0.08f, 0f, H * 0.50f, intArrayOf(0x002ED573, 0x4A2ED573, 0x1E2ED573, 0x002ED573), floatArrayOf(0f, 0.35f, 0.72f, 1f), Shader.TileMode.CLAMP)
+                    cachedAuroraGrad2 = LinearGradient(0f, H * 0.11f, 0f, H * 0.54f, intArrayOf(0x007B61FF, 0x447B61FF, 0x1C38BDF8, 0x0038BDF8), floatArrayOf(0f, 0.40f, 0.75f, 1f), Shader.TileMode.CLAMP)
+                    cachedAuroraGrad3 = LinearGradient(0f, H * 0.13f, 0f, H * 0.56f, intArrayOf(0x0038BDF8, 0x3D38BDF8, 0x142ED573, 0x0038BDF8), floatArrayOf(0f, 0.38f, 0.76f, 1f), Shader.TileMode.CLAMP)
                 }
+                fillPaint.alpha = 255
                 for (i in 0..2) {
                     fillPaint.shader = when (i) { 0 -> cachedAuroraGrad1; 1 -> cachedAuroraGrad2; else -> cachedAuroraGrad3 }
                     tempPath.reset()
-                    tempPath.moveTo(0f, H * (0.18f + i * 0.055f))
-                    tempPath.cubicTo(W * 0.34f, H * (0.06f + sin(t * 0.65f + i * 1.1f) * 0.055f), W * 0.68f, H * (0.30f + cos(t * 0.52f + i * 1.1f) * 0.055f), W, H * (0.16f + i * 0.050f))
-                    tempPath.lineTo(W, H * 0.56f)
-                    tempPath.lineTo(0f, H * 0.56f)
+                    tempPath.moveTo(0f, H * (0.18f + i * 0.06f))
+                    tempPath.cubicTo(W * 0.35f, H * (0.08f + sin(t * 0.6f + i) * 0.06f), W * 0.65f, H * (0.28f + cos(t * 0.5f + i) * 0.06f), W, H * (0.16f + i * 0.05f))
+                    tempPath.lineTo(W, H * 0.54f)
+                    tempPath.lineTo(0f, H * 0.54f)
                     tempPath.close()
                     canvas.drawPath(tempPath, fillPaint)
                 }
@@ -1154,26 +1219,26 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
 
             else -> {
                 if (weather != "storm" && weather != "rain") {
-                    val sunY = if (skyKey == "sunrise" || skyKey == "sunset") H * 0.25f else H * 0.15f
-                    val sunCol = if (skyKey == "sunset") 0xFFFFC178.toInt() else 0xF5FFF0A5.toInt()
+                    val sunY = if (skyKey == "sunrise" || skyKey == "sunset") H * 0.24f else H * 0.15f
+                    val sunCol = if (skyKey == "pastel") 0xE2FFF5D2.toInt() else 0xEEFFEC99.toInt()
                     canvas.save()
-                    canvas.translate(W * 0.78f, sunY)
+                    canvas.translate(W * 0.80f, sunY)
                     val hs = (min(W, H) * 0.072f * 2.5f) / 100f
                     canvas.scale(hs, hs)
+                    fillPaint.alpha = 255
                     fillPaint.shader = sunHaloShader
                     canvas.drawCircle(0f, 0f, 100f, fillPaint)
                     fillPaint.shader = null
                     canvas.restore()
                     fillPaint.color = sunCol
-                    canvas.drawCircle(W * 0.78f, sunY, min(W, H) * 0.066f, fillPaint)
+                    canvas.drawCircle(W * 0.80f, sunY, min(W, H) * 0.066f, fillPaint)
                 }
-                val cloudCol = if (weather == "rain" || weather == "storm" || weather == "cloudy") 0x99475569.toInt() else 0x66FFFFFF
+                val cloudCol = if (weather == "rain" || weather == "storm" || weather == "cloudy") 0x88475569.toInt() else 0x58FFFFFF
                 drawClouds(canvas, W, H, t, cloudCol)
             }
         }
 
-        // Season sky motes (spring petals, summer golden glow motes)
-        if (weather != "rain" && weather != "storm" && weather != "snow") {
+        if (!isClassic && weather != "rain" && weather != "storm" && weather != "snow") {
             val petal = (season == "spring" || skyKey == "pastel")
             val mCol = when {
                 petal -> 0xFFFF99C8.toInt()
@@ -1189,29 +1254,31 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
                 if (m.y > 1.05f) m.y = -0.05f
                 if (m.x < -0.05f) m.x = 1.05f
                 if (m.x > 1.05f) m.x = -0.05f
-                val pulse = 0.42f + 0.58f * (0.5f + 0.5f * sin(t * 2.1f + m.phase))
-                fillPaint.color = Color.argb((pulse * (if (petal) 195 else 145)).toInt(), mR, mG, mB)
+                val pulse = 0.42f + 0.58f * (0.5f + 0.5f * sin(t * 2.0f + m.phase))
+                fillPaint.color = Color.argb((pulse * (if (petal) 185 else 130)).toInt(), mR, mG, mB)
                 val mx = m.x * W; val my = m.y * H
                 if (petal) {
                     canvas.save()
                     canvas.translate(mx, my)
-                    canvas.rotate(m.angle + t * 28f)
+                    canvas.rotate(m.angle + t * 24f)
                     tempRect.set(-m.size * 1.1f, -m.size * 0.55f, m.size * 1.1f, m.size * 0.55f)
                     canvas.drawOval(tempRect, fillPaint)
                     canvas.restore()
                 } else {
-                    canvas.drawCircle(mx, my, m.size * 0.52f, fillPaint)
+                    canvas.drawCircle(mx, my, m.size * 0.50f, fillPaint)
                 }
             }
+            fillPaint.alpha = 255
         }
     }
 
     private fun drawMoon(canvas: Canvas, mx: Float, my: Float, radius: Float) {
         canvas.save()
         canvas.translate(mx, my)
-        val haloScale = (radius * 2.85f) / 100f
+        val haloScale = (radius * (if (uiStyle == "classic") 3.0f else 2.8f)) / 100f
         canvas.scale(haloScale, haloScale)
-        fillPaint.shader = if (uiStyle == "modern") moonHaloShader else moonClassicHaloShader
+        fillPaint.alpha = 255
+        fillPaint.shader = if (uiStyle == "modern") moonModernHaloShader else moonClassicHaloShader
         canvas.drawCircle(0f, 0f, 100f, fillPaint)
         fillPaint.shader = null
         canvas.restore()
@@ -1220,23 +1287,52 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
         canvas.translate(mx, my)
         val bodyScale = radius / 45f
         canvas.scale(bodyScale, bodyScale)
-        fillPaint.shader = moonHybridBodyShader
-        canvas.drawCircle(0f, 0f, 45f, fillPaint)
-        fillPaint.shader = null
-        if (uiStyle != "classic") {
-            val craters = arrayOf(
-                floatArrayOf(-14f, -12f, 9f), floatArrayOf(14f, -16f, 6.5f),
-                floatArrayOf(10f, 11f, 11f), floatArrayOf(-18f, 16f, 5.5f)
-            )
-            for (c in craters) {
-                fillPaint.color = 0x1E8D8E9E
-                canvas.drawCircle(c[0], c[1], c[2], fillPaint)
+
+        when (uiStyle) {
+            "classic" -> {
+                // Iconic v4.2.0 luminous warm cream moon!
+                fillPaint.color = 0xFFFFF9D6.toInt()
+                canvas.drawCircle(0f, 0f, 45f, fillPaint)
+            }
+            "modern" -> {
+                // Sculpted cool silver cratered moon
+                fillPaint.alpha = 255
+                fillPaint.shader = moonModernBodyShader
+                canvas.drawCircle(0f, 0f, 45f, fillPaint)
+                fillPaint.shader = null
+                val craters = arrayOf(
+                    floatArrayOf(-14f, -12f, 9.5f), floatArrayOf(14f, -16f, 6.8f),
+                    floatArrayOf(10f, 11f, 11.5f), floatArrayOf(-18f, 16f, 6.0f),
+                    floatArrayOf(-2f, 2f, 5.2f)
+                )
+                for (c in craters) {
+                    fillPaint.color = 0x2E7A8AA6
+                    canvas.drawCircle(c[0], c[1], c[2], fillPaint)
+                }
+                strokePaint.color = 0x90FFFFFF.toInt()
+                strokePaint.strokeWidth = 2f
+                tempRect.set(-44.5f, -44.5f, 44.5f, 44.5f)
+                canvas.drawArc(tempRect, -170f, 120f, false, strokePaint)
+            }
+            else -> {
+                fillPaint.alpha = 255
+                fillPaint.shader = moonHybridBodyShader
+                canvas.drawCircle(0f, 0f, 45f, fillPaint)
+                fillPaint.shader = null
+                val craters = arrayOf(
+                    floatArrayOf(-14f, -12f, 9f), floatArrayOf(14f, -16f, 6.5f),
+                    floatArrayOf(10f, 11f, 11f), floatArrayOf(-18f, 16f, 5.5f)
+                )
+                for (c in craters) {
+                    fillPaint.color = 0x1A8D8E9E
+                    canvas.drawCircle(c[0], c[1], c[2], fillPaint)
+                }
+                strokePaint.color = 0x7AFFFFFF
+                strokePaint.strokeWidth = 1.6f
+                tempRect.set(-44.5f, -44.5f, 44.5f, 44.5f)
+                canvas.drawArc(tempRect, -170f, 120f, false, strokePaint)
             }
         }
-        strokePaint.color = 0x80FFFFFF.toInt()
-        strokePaint.strokeWidth = 1.8f
-        tempRect.set(-44.5f, -44.5f, 44.5f, 44.5f)
-        canvas.drawArc(tempRect, -170f, 120f, false, strokePaint)
         canvas.restore()
     }
 
@@ -1264,44 +1360,46 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
     ) {
         when {
             weather == "rain" || weather == "storm" -> {
-                strokePaint.color = 0x88CFE8FF.toInt()
-                strokePaint.strokeWidth = 2.4f
+                strokePaint.strokeWidth = 2.1f
                 for (d in rainDrops) {
                     d.y += d.speed * dt
-                    d.x -= d.speed * 0.16f * dt
-                    if (d.y > 0.96f) {
+                    d.x -= d.speed * 0.14f * dt
+                    if (d.y > 0.95f) {
                         val splashX = d.x * W
-                        strokePaint.color = 0x44E0F2FE
-                        tempRect.set(splashX - 10f, H * 0.91f - 3f, splashX + 10f, H * 0.91f + 3f)
+                        strokePaint.color = 0x36E0F2FE
+                        tempRect.set(splashX - 8f, H * 0.91f - 2.5f, splashX + 8f, H * 0.91f + 2.5f)
                         canvas.drawOval(tempRect, strokePaint)
-                        strokePaint.color = 0x88CFE8FF.toInt()
                         d.y = -0.06f
                         d.x = rng.nextFloat() * 1.15f
                     }
+                    strokePaint.color = 0x76CFE8FF
                     val rx = d.x * W; val ry = d.y * H
-                    canvas.drawLine(rx, ry, rx - d.len * 0.22f, ry + d.len, strokePaint)
+                    canvas.drawLine(rx, ry, rx - d.len * 0.20f, ry + d.len, strokePaint)
                 }
+                strokePaint.alpha = 255
             }
             weather == "snow" || (season == "winter" && weather == "cloudy") -> {
-                fillPaint.color = 0xDDFFFFFF.toInt()
+                fillPaint.color = 0xCCFFFFFF.toInt()
                 for (s in snowFlakes) {
                     s.y += s.speed * dt
                     if (s.y > 1.05f) { s.y = -0.05f; s.x = rng.nextFloat() }
-                    val sx = (s.x + sin(t * 1.6f + s.phase) * s.swayAmp) * W
+                    val sx = (s.x + sin(t * 1.5f + s.phase) * s.swayAmp) * W
                     canvas.drawCircle(sx, s.y * H, s.r, fillPaint)
                 }
+                fillPaint.alpha = 255
             }
             weather == "fog" -> {
-                fillPaint.color = 0x2AE2E8F0
+                fillPaint.color = 0x22E2E8F0
                 canvas.drawRect(0f, H * 0.45f, W, H * 0.72f, fillPaint)
-                fillPaint.color = 0x38CBD5E1
+                fillPaint.color = 0x2ECBD5E1
                 canvas.drawRect(0f, H * 0.65f, W, H, fillPaint)
+                fillPaint.alpha = 255
             }
         }
     }
 
-    private fun drawBubbles(canvas: Canvas, W: Float, H: Float, t: Float, dt: Float, skyKey: String) {
-        val rimColor = if (skyKey == "night") 0x52CFE8FF else 0x68FFFFFF
+    private fun drawBubbles(canvas: Canvas, W: Float, H: Float, t: Float, dt: Float, skyKey: String, isClassic: Boolean) {
+        val rimColor = if (skyKey == "night") 0x48CFE8FF else 0x5EFFFFFF
         for (b in bubbles) {
             if (b.popCooldown > 0f) {
                 b.popCooldown -= dt
@@ -1325,36 +1423,38 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
             fillPaint.shader = null
             fillPaint.alpha = 255
 
-            val invStroke = 3.2f / max(0.10f, s)
+            val invStroke = 3.0f / max(0.10f, s)
             strokePaint.color = rimColor
             strokePaint.strokeWidth = invStroke
             canvas.drawCircle(0f, 0f, 98f, strokePaint)
 
-            tempRect.set(-96f, -96f, 96f, 96f)
-            strokePaint.color = 0x4CF9A8D4
-            canvas.drawArc(tempRect, 20f, 75f, false, strokePaint)
-            strokePaint.color = 0x4C67E8F9
-            canvas.drawArc(tempRect, 200f, 65f, false, strokePaint)
+            if (!isClassic) {
+                tempRect.set(-96f, -96f, 96f, 96f)
+                strokePaint.color = 0x42F9A8D4
+                canvas.drawArc(tempRect, 20f, 70f, false, strokePaint)
+                strokePaint.color = 0x4267E8F9
+                canvas.drawArc(tempRect, 200f, 60f, false, strokePaint)
+            }
 
-            fillPaint.color = 0xCCFFFFFF.toInt()
-            canvas.drawCircle(-34f, -36f, 16f, fillPaint)
-            fillPaint.color = 0xAAFFFFFF.toInt()
-            canvas.drawCircle(-14f, -52f, 6.5f, fillPaint)
+            fillPaint.color = 0xB8FFFFFF.toInt()
+            canvas.drawCircle(-34f, -36f, 15f, fillPaint)
+            fillPaint.color = 0x8CFFFFFF.toInt()
+            canvas.drawCircle(-14f, -52f, 6f, fillPaint)
             canvas.restore()
         }
     }
 
     private fun drawWeatherMusicPill(canvas: Canvas, W: Float, H: Float, t: Float) {
-        val pillW = min(W * 0.44f, 240f)
-        val pillH = max(56f, min(H * 0.068f, 74f))
-        val px = (orbiX + orbiR * 1.48f).coerceIn(W * 0.50f, W - pillW - 20f)
-        val py = (orbiY - pillH * 0.5f + sin(t * 3.2f) * 4f).coerceIn(H * 0.14f, H * 0.78f)
+        val pillW = min(W * 0.42f, 224f)
+        val pillH = max(52f, min(H * 0.062f, 68f))
+        val px = (orbiX + orbiR * 1.44f).coerceIn(W * 0.50f, W - pillW - 20f)
+        val py = (orbiY - pillH * 0.5f + sin(t * 2.8f) * 3f).coerceIn(H * 0.14f, H * 0.78f)
         nudgeRect.set(px, py, px + pillW, py + pillH)
 
-        fillPaint.color = 0xD40F1C3F.toInt()
+        fillPaint.color = 0xCC0F1B3D.toInt()
         canvas.drawRoundRect(nudgeRect, pillH * 0.5f, pillH * 0.5f, fillPaint)
-        strokePaint.color = 0xCC38BDF8.toInt()
-        strokePaint.strokeWidth = 3f
+        strokePaint.color = 0xAA38BDF8.toInt()
+        strokePaint.strokeWidth = 2.2f
         canvas.drawRoundRect(nudgeRect, pillH * 0.5f, pillH * 0.5f, strokePaint)
 
         textPaint.color = 0xFFF8FAFC.toInt()
@@ -1362,24 +1462,20 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
         canvas.drawText(nudgeLabel, nudgeRect.centerX(), nudgeRect.centerY() + pillH * 0.13f, textPaint)
     }
 
-    private fun drawRipples(canvas: Canvas, dt: Float) {
-        for (rip in ripplePool) {
-            if (!rip.active) continue
-            rip.life -= dt * (if (rip.isDouble) 1.55f else 1.85f)
-            if (rip.life <= 0f) { rip.active = false; continue }
-            val prog = 1f - rip.life
+    private fun drawSoftRings(canvas: Canvas, dt: Float) {
+        for (ring in ringPool) {
+            if (!ring.active) continue
+            ring.life -= dt * 2.7f
+            if (ring.life <= 0f) { ring.active = false; continue }
+            val prog = 1f - ring.life
             val eased = 1f - (1f - prog) * (1f - prog)
-            val rad = 16f + eased * rip.maxRadius
-            val alpha = (rip.life * rip.life * 210f).toInt().coerceIn(0, 255)
-            strokePaint.color = Color.argb(alpha, Color.red(rip.color), Color.green(rip.color), Color.blue(rip.color))
-            strokePaint.strokeWidth = 2.5f + rip.life * 5.5f
-            canvas.drawCircle(rip.x, rip.y, rad, strokePaint)
-            if (rip.isDouble && eased > 0.14f) {
-                strokePaint.color = Color.argb((alpha * 0.65f).toInt(), 255, 255, 255)
-                strokePaint.strokeWidth = 2f + rip.life * 3f
-                canvas.drawCircle(rip.x, rip.y, (eased - 0.14f) * rip.maxRadius * 0.85f, strokePaint)
-            }
+            val rad = ring.startRadius + eased * (ring.maxRadius - ring.startRadius)
+            val alpha = (ring.life * Color.alpha(ring.color)).toInt().coerceIn(0, 255)
+            strokePaint.color = Color.argb(alpha, Color.red(ring.color), Color.green(ring.color), Color.blue(ring.color))
+            strokePaint.strokeWidth = 1.6f + ring.life * 2.4f
+            canvas.drawCircle(ring.x, ring.y, rad, strokePaint)
         }
+        strokePaint.alpha = 255
     }
 
     private fun drawParticles(canvas: Canvas, dt: Float) {
@@ -1387,7 +1483,7 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
             if (!p.active) continue
             p.x += p.vx * dt
             p.y += p.vy * dt
-            p.vy += (when (p.kind) { KIND_ZZZ -> -18f; KIND_TRAIL -> -8f; KIND_EMOJI -> 125f; else -> 180f }) * dt
+            p.vy += (when (p.kind) { KIND_ZZZ -> -16f; KIND_TRAIL -> -6f; KIND_EMOJI -> 92f; else -> 120f }) * dt
             p.rot += p.rotSpeed * dt
             p.life -= p.decay * dt
             if (p.life <= 0f) { p.active = false; continue }
@@ -1396,7 +1492,7 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
             when (p.kind) {
                 KIND_HEART -> {
                     canvas.save(); canvas.translate(p.x, p.y); fillPaint.color = col
-                    val sz = p.size * (0.75f + p.life * 0.35f)
+                    val sz = p.size * (0.75f + p.life * 0.3f)
                     tempPath.reset(); tempPath.moveTo(0f, sz * 0.35f)
                     tempPath.cubicTo(-sz, -sz * 0.35f, -sz * 0.5f, -sz * 1.05f, 0f, -sz * 0.45f)
                     tempPath.cubicTo(sz * 0.5f, -sz * 1.05f, sz, -sz * 0.35f, 0f, sz * 0.35f)
@@ -1404,23 +1500,26 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
                 }
                 KIND_SPARKLE -> {
                     canvas.save(); canvas.translate(p.x, p.y); canvas.rotate(p.rot); fillPaint.color = col
-                    val sz = p.size * (0.65f + p.life * 0.5f); val inner = sz * 0.28f
+                    val sz = p.size * (0.65f + p.life * 0.45f); val inner = sz * 0.28f
                     tempPath.reset(); tempPath.moveTo(0f, -sz); tempPath.lineTo(inner, -inner); tempPath.lineTo(sz, 0f)
                     tempPath.lineTo(inner, inner); tempPath.lineTo(0f, sz); tempPath.lineTo(-inner, inner)
                     tempPath.lineTo(-sz, 0f); tempPath.lineTo(-inner, -inner); tempPath.close()
                     canvas.drawPath(tempPath, fillPaint); canvas.restore()
                 }
                 KIND_ZZZ -> { textPaint.color = col; textPaint.textSize = p.size; canvas.drawText("Z", p.x, p.y, textPaint) }
-                KIND_EMOJI -> { textPaint.color = Color.argb(a, 255, 255, 255); textPaint.textSize = p.size * (0.85f + p.life * 0.25f); canvas.drawText(p.emoji, p.x, p.y, textPaint) }
+                KIND_EMOJI -> { textPaint.color = Color.argb(a, 255, 255, 255); textPaint.textSize = p.size * (0.85f + p.life * 0.2f); canvas.drawText(p.emoji, p.x, p.y, textPaint) }
                 KIND_TRAIL -> {
-                    fillPaint.color = Color.argb((a * 0.42f).toInt(), Color.red(p.color), Color.green(p.color), Color.blue(p.color))
-                    canvas.drawCircle(p.x, p.y, p.size * 1.45f * p.life, fillPaint)
+                    fillPaint.color = Color.argb((a * 0.32f).toInt(), Color.red(p.color), Color.green(p.color), Color.blue(p.color))
+                    canvas.drawCircle(p.x, p.y, p.size * 1.35f * p.life, fillPaint)
                     fillPaint.color = col
-                    canvas.drawCircle(p.x, p.y, p.size * 0.65f * p.life, fillPaint)
+                    canvas.drawCircle(p.x, p.y, p.size * 0.58f * p.life, fillPaint)
                 }
                 else -> { fillPaint.color = col; canvas.drawCircle(p.x, p.y, p.size * p.life, fillPaint) }
             }
         }
+        fillPaint.alpha = 255
+        strokePaint.alpha = 255
+        textPaint.alpha = 255
     }
 
     fun release() {

@@ -56,6 +56,7 @@ class OrbiCreatureRenderer {
         val facing: Float,         // +1 right, -1 left
         val limbExtend: Float,     // 0..1 for Orbi spring pop-out limbs
         val pointingSide: Int,     // -1 pointing left, 0 none, +1 pointing right
+        val bodyBlend: Float,      // 0..1 smooth torso fade/scale on wake-sleep
         val lightningFlash: Float, // 0..1 storm startle flash
         val timeSec: Float
     )
@@ -208,23 +209,31 @@ class OrbiCreatureRenderer {
         val scale = p.radius / 100f
         val sleepBreath = if (p.sleeping) 1f + sin(p.timeSec * 1.45f) * 0.032f else 1f
         val shiverX = if (!p.sleeping && (p.weather == "snow" || p.season == "winter") && p.mood != "happy") {
-            sin(p.timeSec * 28f) * 1.6f * scale
+            sin(p.timeSec * 14f) * 0.9f * scale
         } else 0f
 
         val drawX = p.cx + shiverX
         val drawY = p.cy
 
-        // 1. Soft Night-Lamp Warm Glow when sleeping!
-        if (p.sleeping) {
+        fillPaint.alpha = 255
+        fillPaint.shader = null
+        strokePaint.alpha = 255
+        strokePaint.shader = null
+
+        val isClassic = (p.uiStyle == "classic")
+        val isModern = (p.uiStyle == "modern")
+
+        // 1. Soft Night-Lamp Warm Glow when sleeping (Classic v4.2 stays ultra-minimal!)
+        if (p.sleeping && !isClassic) {
             canvas.save()
             canvas.translate(drawX, drawY + p.radius * 0.15f)
-            val lp = 1f + sin(p.timeSec * 1.3f) * 0.05f
-            canvas.scale(scale * lp * 1.15f, scale * lp * 1.15f)
+            val lp = 1f + sin(p.timeSec * 1.3f) * 0.04f
+            canvas.scale(scale * lp * 1.10f, scale * lp * 1.10f)
             fillPaint.shader = nightLampShader
             canvas.drawCircle(0f, 0f, 180f, fillPaint)
             fillPaint.shader = null
             canvas.restore()
-        } else if (p.auraGlow) {
+        } else if (p.auraGlow && !p.sleeping && !isClassic) {
             // 2. Ambient Breathing 3D Aura Ring behind companion
             val auraPulse = 1f + sin(p.timeSec * 2.1f) * 0.055f
             canvas.save()
@@ -244,7 +253,7 @@ class OrbiCreatureRenderer {
 
         // 3. Dynamic Ground Contact Shadow
         if (!isFish(p.petType)) {
-            val shadowY = if (p.sleeping) drawY + p.radius * 1.05f else max(p.groundY, drawY + p.radius * 1.12f)
+            val shadowY = if (isClassic || p.sleeping) drawY + p.radius * 1.22f else max(p.groundY, drawY + p.radius * 1.12f)
             val lift = max(0f, shadowY - (drawY + p.radius * 1.10f))
             val shScale = max(0.24f, (0.94f - min(0.45f, lift * 0.0022f)) * scale)
             canvas.save()
@@ -256,8 +265,8 @@ class OrbiCreatureRenderer {
             canvas.restore()
         }
 
-        // 4. Cozy Cloud / Cushion Bed when Sleeping!
-        if (p.sleeping) {
+        // 4. Cozy Cloud / Cushion Bed when Sleeping (Hybrid & Modern only; Classic v4.2 floats cleanly!)
+        if (p.sleeping && !isClassic) {
             drawSleepCushion(canvas, drawX, drawY + p.radius * 0.72f, scale, p.timeSec)
         }
 
@@ -295,18 +304,25 @@ class OrbiCreatureRenderer {
         val lx = p.lookX * 15f
         val ly = p.lookY * 12f
         val isOrbi = p.petType == "orbi"
-        val hasFullBody = !isOrbi && p.fullBodyRoam && !p.sleeping
+        val activeBlend = if (isOrbi || isClassic || !p.fullBodyRoam) 0f else p.bodyBlend.coerceIn(0f, 1f)
 
-        // 6a. Full-Body Torso + Animated Legs / Tail (for Animals & Birds when roaming!)
-        if (hasFullBody) {
+        // 6a. Full-Body Torso + Animated Legs / Tail (scales smoothly with bodyBlend!)
+        if (activeBlend > 0.04f) {
+            canvas.save()
+            canvas.translate(0f, (1f - activeBlend) * 18f)
+            canvas.scale(0.65f + 0.35f * activeBlend, activeBlend)
             drawFullBodyUnderHead(canvas, p, pal)
-        } else if (isOrbi && p.orbiLimbsEnabled && p.limbExtend > 0.02f && !p.sleeping) {
-            // Signature cute pop-out spring hands & feet for ORBI!
+            canvas.restore()
+        } else if (isOrbi && !isClassic && p.orbiLimbsEnabled && p.limbExtend > 0.02f && !p.sleeping) {
+            // Cute spring pop-out hands & feet for ORBI (Hybrid & Modern)
             drawOrbiPopOutLimbs(canvas, p, pal)
+        } else if (isOrbi && isClassic && p.pointingSide != 0 && !p.sleeping) {
+            // Tiny gentle waving hand only when pointing to rain pill in Classic mode
+            drawOrbiPopOutLimbs(canvas, p.copy(limbExtend = 0.65f), pal)
         }
 
-        // 6b. Head shift slightly up when full body is visible so proportions look super adorable
-        val headOffsetY = if (hasFullBody) -24f else 0f
+        // 6b. Smooth vertical head shift — zero teleport on wake!
+        val headOffsetY = -24f * activeBlend
         canvas.save()
         canvas.translate(0f, headOffsetY)
 
@@ -325,7 +341,7 @@ class OrbiCreatureRenderer {
 
         drawEyesAndBrows(canvas, p, pal, lx, ly)
         drawMouthAndSnout(canvas, p, pal, lx, ly)
-        if (!hasFullBody) {
+        if (activeBlend < 0.35f && !isClassic) {
             drawFrontPawsOrFeet(canvas, p.petType, pal)
         }
 
@@ -959,7 +975,10 @@ class OrbiCreatureRenderer {
     // ---- True 3D Multi-Layer Sphere Head Shading ----
     private fun drawHead3DSphere(canvas: Canvas, pet: String, pal: PetPalette, uiStyle: String) {
         fillPaint.shader = cachedBodyShader
-        val eff = if (uiStyle == "classic" && (pet == "dog" || pet == "cat" || pet == "bird")) "orbi" else pet
+        // Classic v4.2.0 uses the iconic adorable smooth round kawaii sphere for EVERY pet!
+        // Hybrid uses soft sculpted plush silhouettes + glossy oval sheen!
+        // Modern uses crisp sculpted silhouettes + bold Fresnel rim light (no forehead gloss oval)!
+        val eff = if (uiStyle == "classic") "orbi" else pet
         when (eff) {
             "dog" -> {
                 tempPath.reset()
@@ -1046,33 +1065,62 @@ class OrbiCreatureRenderer {
         }
         fillPaint.shader = null
 
-        // 3D Fresnel Bottom Bounce-Light Rim Arc
-        strokePaint.color = Color.argb(66, Color.red(pal.light), Color.green(pal.light), Color.blue(pal.light))
-        strokePaint.strokeWidth = 6f
-        tempRect.set(-92f, -92f, 92f, 92f)
-        canvas.drawArc(tempRect, 20f, 115f, false, strokePaint)
+        if (uiStyle == "classic") {
+            // Iconic v4.2.0 clean white upper arc rim + luminous soft jelly-gloss highlight
+            strokePaint.color = 0x46FFFFFF
+            strokePaint.strokeWidth = 2.8f
+            tempRect.set(-98f, -98f, 98f, 98f)
+            canvas.drawArc(tempRect, -153f, 126f, false, strokePaint)
 
-        // Bright 3D Top-Left Rim Specular Arc
-        strokePaint.color = 0x5EFFFFFF
-        strokePaint.strokeWidth = 3.2f
-        tempRect.set(-90f, -90f, 90f, 90f)
-        canvas.drawArc(tempRect, -158f, 110f, false, strokePaint)
+            canvas.save()
+            canvas.translate(-34f, -54f)
+            canvas.rotate(-28f)
+            fillPaint.color = 0x68FFFFFF
+            tempRect.set(-30f, -13f, 30f, 13f)
+            canvas.drawOval(tempRect, fillPaint)
+            fillPaint.color = 0x48FFFFFF
+            canvas.drawCircle(36f, 10f, 7f, fillPaint)
+            canvas.restore()
+        } else if (uiStyle == "modern") {
+            // Crisp Modern 3D rim light + subtle dark contour outline (matte sculpted vinyl feel!)
+            strokePaint.color = Color.argb(115, Color.red(pal.light), Color.green(pal.light), Color.blue(pal.light))
+            strokePaint.strokeWidth = 7.5f
+            tempRect.set(-93f, -93f, 93f, 93f)
+            canvas.drawArc(tempRect, 18f, 124f, false, strokePaint)
 
-        // Tactile 3D Jelly-Gloss Specular Oval (gives unmistakable plush 3D sphere depth!)
-        if (uiStyle != "modern") {
+            strokePaint.color = Color.argb(80, Color.red(pal.dark), Color.green(pal.dark), Color.blue(pal.dark))
+            strokePaint.strokeWidth = 3.2f
+            canvas.drawCircle(0f, 0f, 99f, strokePaint)
+
+            strokePaint.color = 0x70FFFFFF
+            strokePaint.strokeWidth = 3.0f
+            tempRect.set(-91f, -91f, 91f, 91f)
+            canvas.drawArc(tempRect, -150f, 88f, false, strokePaint)
+        } else {
+            // Hybrid Mix: plush 3D rim bounce + gentle v4.2.0 glossy sheen!
+            strokePaint.color = Color.argb(66, Color.red(pal.light), Color.green(pal.light), Color.blue(pal.light))
+            strokePaint.strokeWidth = 5.5f
+            tempRect.set(-92f, -92f, 92f, 92f)
+            canvas.drawArc(tempRect, 20f, 115f, false, strokePaint)
+
+            strokePaint.color = 0x56FFFFFF
+            strokePaint.strokeWidth = 3.0f
+            tempRect.set(-90f, -90f, 90f, 90f)
+            canvas.drawArc(tempRect, -158f, 110f, false, strokePaint)
+
             canvas.save()
             canvas.translate(-35f, -52f)
             canvas.rotate(-28f)
-            fillPaint.color = if (uiStyle == "classic") 0x60FFFFFF else 0x48FFFFFF
-            tempRect.set(-28f, -13f, 28f, 13f)
+            fillPaint.color = 0x42FFFFFF
+            tempRect.set(-25f, -11.5f, 25f, 11.5f)
             canvas.drawOval(tempRect, fillPaint)
-            fillPaint.color = 0x3CFFFFFF
-            canvas.drawCircle(34f, 9f, 6.5f, fillPaint)
+            fillPaint.color = 0x30FFFFFF
+            canvas.drawCircle(32f, 8f, 5.5f, fillPaint)
             canvas.restore()
         }
 
-        // Signature Orbi floating soft halo crown ring
-        if (pet == "orbi") {
+        // Signature Orbi floating soft halo crown ring (Hybrid & Modern)
+        if (pet == "orbi" && uiStyle != "classic") {
             strokePaint.color = 0x44FFFFFF
             strokePaint.strokeWidth = 2.6f
             tempRect.set(-64f, -118f, 64f, -98f)
@@ -1182,7 +1230,7 @@ class OrbiCreatureRenderer {
                 canvas.drawArc(tempRect, 27f, 126f, false, strokePaint)
                 continue
             }
-            if (p.lightningFlash > 0.35f) {
+            if (p.lightningFlash > 0.55f) {
                 // Startled wide eyes on thunder!
                 fillPaint.color = Color.WHITE
                 canvas.drawCircle(ex, eyeY, eyeR * 1.12f, fillPaint)
@@ -1332,7 +1380,7 @@ class OrbiCreatureRenderer {
         strokePaint.strokeWidth = 3.6f
         when {
             p.sleeping -> canvas.drawCircle(mx, my + 6f, 6.5f, strokePaint)
-            p.mood == "surprised" || p.lightningFlash > 0.35f -> {
+            p.mood == "surprised" || p.lightningFlash > 0.55f -> {
                 fillPaint.color = 0xFFD64550.toInt()
                 tempRect.set(mx - 9f, my - 4f, mx + 9f, my + 18f)
                 canvas.drawOval(tempRect, fillPaint)
