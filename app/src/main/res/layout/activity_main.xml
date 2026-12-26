@@ -6,6 +6,7 @@
     android:layout_height="match_parent"
     android:background="@drawable/bg_root_nebula">
 
+    <!-- Top Glass Header -->
     <LinearLayout
         android:id="@+id/topBar"
         android:layout_width="0dp"
@@ -56,7 +57,7 @@
                         android:layout_height="wrap_content"
                         android:paddingHorizontal="8dp"
                         android:paddingVertical="2dp"
-                        android:text="v4.3.6"
+                        android:text="v4.4.0"
                         android:textColor="#7DD3FC"
                         android:textSize="11sp"
                         android:textStyle="bold" />
@@ -66,9 +67,9 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Hybrid Classic + Native Companion"
+                android:text="3D Live World • Weather Sync • Android 10+"
                 android:textColor="#9BB0DA"
-                android:textSize="12sp" />
+                android:textSize="11sp" />
         </LinearLayout>
 
         <com.google.android.material.card.MaterialCardView
@@ -136,6 +137,7 @@
             android:layout_height="wrap_content"
             android:orientation="vertical">
 
+            <!-- Update Banner -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardUpdateBanner"
                 android:layout_width="match_parent"
@@ -171,7 +173,7 @@
                         android:background="#0D1630"
                         android:paddingHorizontal="8dp"
                         android:paddingVertical="3dp"
-                        android:text="Installed: v4.3.6  →  New: v4.4.0"
+                        android:text="Installed: v4.4.0  →  New: v4.5.0"
                         android:textColor="#38BDF8"
                         android:textSize="11sp"
                         android:textStyle="bold" />
@@ -182,7 +184,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
                         android:lineSpacingExtra="2dp"
-                        android:text="• New animations and performance upgrades"
+                        android:text="• New 3D worlds and features"
                         android:textColor="#D6E2FF"
                         android:textSize="13sp" />
 
@@ -226,9 +228,10 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
+            <!-- Glowing Hero 3D Preview Stage -->
             <FrameLayout
                 android:layout_width="match_parent"
-                android:layout_height="304dp"
+                android:layout_height="312dp"
                 android:background="@drawable/bg_hero_preview"
                 android:padding="1.8dp">
 
@@ -254,7 +257,7 @@
                             android:layout_height="wrap_content"
                             android:layout_gravity="top|start"
                             android:layout_margin="12dp"
-                            app:cardBackgroundColor="#A6070B19"
+                            app:cardBackgroundColor="#AE070B19"
                             app:cardCornerRadius="12dp"
                             app:cardElevation="0dp"
                             app:strokeColor="#3AFFFFFF"
@@ -266,7 +269,7 @@
                                 android:layout_height="wrap_content"
                                 android:paddingHorizontal="10dp"
                                 android:paddingVertical="5dp"
-                                android:text="🟡 Orbi • 🕒 Auto"
+                                android:text="🟡 Orbi • ☀️ Clear"
                                 android:textColor="#F8FAFC"
                                 android:textSize="11sp"
                                 android:textStyle="bold" />
@@ -286,7 +289,7 @@
                                 android:layout_height="wrap_content"
                                 android:paddingHorizontal="9dp"
                                 android:paddingVertical="5dp"
-                                android:text="Tap • Rub • 2× Flip"
+                                android:text="Pop Bubbles • 2× Flip"
                                 android:textColor="#CBD5E1"
                                 android:textSize="10sp" />
                         </com.google.android.material.card.MaterialCardView>
@@ -319,11 +322,12 @@
                 </com.google.android.material.card.MaterialCardView>
             </FrameLayout>
 
+            <!-- Quick Mood Reaction Pill Dock -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:layout_marginBottom="16dp"
+                android:layout_marginBottom="12dp"
                 android:background="@drawable/bg_pill_dock"
                 android:gravity="center"
                 android:orientation="horizontal"
@@ -402,342 +406,634 @@
                     android:textStyle="bold" />
             </LinearLayout>
 
+            <!-- Sleek 4-Tab Bar (Pets | Weather | Look | Audio) -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="14dp"
-                android:background="@drawable/bg_glass_card"
-                android:orientation="vertical"
-                android:padding="16dp">
+                android:background="@drawable/bg_tab_bar"
+                android:orientation="horizontal"
+                android:padding="5dp">
 
                 <TextView
-                    android:layout_width="wrap_content"
+                    android:id="@+id/tabBtnPets"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:text="✨ Visual Mix &amp; Effects"
-                    android:textColor="#FFFFFF"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:text="Blend Classic glossy charm + New detailed looks &amp; FX"
-                    android:textColor="#8FA8D6"
-                    android:textSize="11sp" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:text="Look &amp; Feel"
-                    android:textColor="#CBD5E1"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_tab_active"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingVertical="9dp"
+                    android:text="🐾 Pets"
+                    android:textColor="#FFD43B"
                     android:textSize="12sp"
                     android:textStyle="bold" />
 
-                <com.google.android.material.chip.ChipGroup
-                    android:id="@+id/chipGroupUiStyle"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    app:selectionRequired="true"
-                    app:singleSelection="true" />
-
                 <TextView
-                    android:layout_width="wrap_content"
+                    android:id="@+id/tabBtnWeather"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:text="Touch Burst Style"
-                    android:textColor="#CBD5E1"
+                    android:layout_weight="1"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingVertical="9dp"
+                    android:text="🌤 Weather"
+                    android:textColor="#94A3B8"
                     android:textSize="12sp"
                     android:textStyle="bold" />
 
-                <com.google.android.material.chip.ChipGroup
-                    android:id="@+id/chipGroupFxStyle"
-                    android:layout_width="match_parent"
+                <TextView
+                    android:id="@+id/tabBtnLook"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    app:selectionRequired="true"
-                    app:singleSelection="true" />
+                    android:layout_weight="1"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingVertical="9dp"
+                    android:text="🎨 Look"
+                    android:textColor="#94A3B8"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
 
-                <com.google.android.material.switchmaterial.SwitchMaterial
-                    android:id="@+id/switchAuraGlow"
-                    android:layout_width="match_parent"
+                <TextView
+                    android:id="@+id/tabBtnAudio"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:checked="true"
-                    android:text="🌟 Breathing Aura Halo Ring"
-                    android:textColor="#E2E8F0" />
-
-                <com.google.android.material.switchmaterial.SwitchMaterial
-                    android:id="@+id/switchTouchTrail"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:checked="true"
-                    android:text="💫 Luminous Finger Glow Trail"
-                    android:textColor="#E2E8F0" />
+                    android:layout_weight="1"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingVertical="9dp"
+                    android:text="🎵 Audio"
+                    android:textColor="#94A3B8"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
             </LinearLayout>
 
+            <!-- TAB 1: PETS & WORLDS -->
             <LinearLayout
+                android:id="@+id/panelPets"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="14dp"
-                android:background="@drawable/bg_glass_card"
-                android:orientation="vertical"
-                android:padding="16dp">
+                android:orientation="vertical">
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="🐾 Choose Companion"
-                    android:textColor="#FFFFFF"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
-
-                <com.google.android.material.chip.ChipGroup
-                    android:id="@+id/chipGroupPet"
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    app:selectionRequired="true"
-                    app:singleSelection="true" />
+                    android:layout_marginBottom="14dp"
+                    android:background="@drawable/bg_glass_card"
+                    android:orientation="vertical"
+                    android:padding="16dp">
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    android:text="👤 Style &amp; Personality"
-                    android:textColor="#CBD5E1"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="🌍 3D World Backdrop"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
 
-                <com.google.android.material.chip.ChipGroup
-                    android:id="@+id/chipGroupGender"
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/chipGroupWorld"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        app:selectionRequired="true"
+                        app:singleSelection="true" />
+                </LinearLayout>
+
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    app:selectionRequired="true"
-                    app:singleSelection="true" />
+                    android:layout_marginBottom="14dp"
+                    android:background="@drawable/bg_glass_card"
+                    android:orientation="vertical"
+                    android:padding="16dp">
 
-                <com.google.android.material.chip.ChipGroup
-                    android:id="@+id/chipGroupVibe"
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="🐾 Category Set"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/chipGroupCategory"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        app:selectionRequired="true"
+                        app:singleSelection="true" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="Choose Companion"
+                        android:textColor="#CBD5E1"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/chipGroupPet"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        app:selectionRequired="true"
+                        app:singleSelection="true" />
+
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/switchOrbiLimbs"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:checked="true"
+                        android:text="🫧 Orbi Cute Pop-Out Hands &amp; Feet"
+                        android:textColor="#E2E8F0" />
+
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/switchFullBodyRoam"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:checked="true"
+                        android:text="🚶 Full-Body Walk &amp; Roam Across Screen"
+                        android:textColor="#E2E8F0" />
+                </LinearLayout>
+
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    app:selectionRequired="true"
-                    app:singleSelection="true" />
+                    android:layout_marginBottom="14dp"
+                    android:background="@drawable/bg_glass_card"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="👤 Style &amp; Personality"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/chipGroupGender"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        app:selectionRequired="true"
+                        app:singleSelection="true" />
+
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/chipGroupVibe"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        app:selectionRequired="true"
+                        app:singleSelection="true" />
+                </LinearLayout>
             </LinearLayout>
 
+            <!-- TAB 2: LIVE WEATHER & SEASONS -->
             <LinearLayout
+                android:id="@+id/panelWeather"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="14dp"
-                android:background="@drawable/bg_glass_card"
                 android:orientation="vertical"
-                android:padding="16dp">
+                android:visibility="gone">
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="🎨 Skin &amp; Accessories"
-                    android:textColor="#FFFFFF"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
-
-                <com.google.android.material.chip.ChipGroup
-                    android:id="@+id/chipGroupSkin"
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    app:selectionRequired="true"
-                    app:singleSelection="true" />
+                    android:layout_marginBottom="14dp"
+                    android:background="@drawable/bg_glass_card"
+                    android:orientation="vertical"
+                    android:padding="16dp">
 
-                <com.google.android.material.chip.ChipGroup
-                    android:id="@+id/chipGroupAccessory"
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="🌤 Live Weather Sync"
+                            android:textColor="#FFFFFF"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/btnRefreshWeather"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="#1D3163"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:paddingHorizontal="11dp"
+                            android:paddingVertical="5dp"
+                            android:text="🔄 Refresh"
+                            android:textColor="#7DD3FC"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvWeatherDetail"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:lineSpacingExtra="3dp"
+                        android:text="City: New Delhi • Sunny • 25°C\nSeason: Auto • Tap Refresh or search your city."
+                        android:textColor="#CBD5E1"
+                        android:textSize="13sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <EditText
+                            android:id="@+id/etCitySearch"
+                            android:layout_width="0dp"
+                            android:layout_height="44dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_input_field"
+                            android:hint="Type any city (e.g. Mumbai, Jaipur)"
+                            android:imeOptions="actionSearch"
+                            android:inputType="text"
+                            android:paddingHorizontal="12dp"
+                            android:textColor="#FFFFFF"
+                            android:textColorHint="#64748B"
+                            android:textSize="13sp" />
+
+                        <Button
+                            android:id="@+id/btnSearchCity"
+                            android:layout_width="wrap_content"
+                            android:layout_height="44dp"
+                            android:layout_marginStart="8dp"
+                            android:backgroundTint="#38BDF8"
+                            android:text="Find"
+                            android:textAllCaps="false"
+                            android:textColor="#070B19"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <Button
+                        android:id="@+id/btnUseGps"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="42dp"
+                        android:layout_marginTop="8dp"
+                        android:text="📍 Auto-Detect My Location (Optional)"
+                        android:textAllCaps="false"
+                        android:textColor="#7DD3FC"
+                        android:textSize="12sp"
+                        app:strokeColor="#355194" />
+                </LinearLayout>
+
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    app:selectionRequired="true"
-                    app:singleSelection="true" />
+                    android:layout_marginBottom="14dp"
+                    android:background="@drawable/bg_glass_card"
+                    android:orientation="vertical"
+                    android:padding="16dp">
 
-                <TextView
-                    android:id="@+id/tvSizeLabel"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    android:text="Pet Size: 100%"
-                    android:textColor="#CBD5E1"
-                    android:textSize="13sp" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="⛈ Weather Mode (Live or Preview Test)"
+                        android:textColor="#FFFFFF"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
 
-                <SeekBar
-                    android:id="@+id/seekSize"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:max="60"
-                    android:progress="30"
-                    android:progressTint="#FFD43B"
-                    android:thumbTint="#FFD43B" />
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/chipGroupWeather"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        app:selectionRequired="true"
+                        app:singleSelection="true" />
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:text="Vertical Screen Position"
-                    android:textColor="#CBD5E1"
-                    android:textSize="13sp" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="🍂 Season Vibe"
+                        android:textColor="#CBD5E1"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
 
-                <SeekBar
-                    android:id="@+id/seekPosY"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:max="40"
-                    android:progress="22"
-                    android:progressTint="#38BDF8"
-                    android:thumbTint="#38BDF8" />
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/chipGroupSeason"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        app:selectionRequired="true"
+                        app:singleSelection="true" />
+
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/switchAutoSummerBeach"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:checked="true"
+                        android:text="🏖️ Auto Summer Beach Scene on Sunny Days"
+                        android:textColor="#E2E8F0" />
+
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/switchWeatherNudge"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:checked="true"
+                        android:text="👉 Show Audio Toggle Pill When Raining/Snowing"
+                        android:textColor="#E2E8F0" />
+                </LinearLayout>
             </LinearLayout>
 
+            <!-- TAB 3: LOOK, FX, SKY & ROUTINE -->
             <LinearLayout
+                android:id="@+id/panelLook"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="14dp"
-                android:background="@drawable/bg_glass_card"
                 android:orientation="vertical"
-                android:padding="16dp">
+                android:visibility="gone">
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="🌌 Sky, Mood &amp; Daily Routine"
-                    android:textColor="#FFFFFF"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
-
-                <com.google.android.material.chip.ChipGroup
-                    android:id="@+id/chipGroupSky"
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    app:selectionRequired="true"
-                    app:singleSelection="true" />
+                    android:layout_marginBottom="14dp"
+                    android:background="@drawable/bg_glass_card"
+                    android:orientation="vertical"
+                    android:padding="16dp">
 
-                <com.google.android.material.chip.ChipGroup
-                    android:id="@+id/chipGroupEnergy"
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="✨ Visual Mix &amp; Effects"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/chipGroupUiStyle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        app:selectionRequired="true"
+                        app:singleSelection="true" />
+
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/chipGroupFxStyle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        app:selectionRequired="true"
+                        app:singleSelection="true" />
+
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/switchAuraGlow"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:checked="true"
+                        android:text="🌟 Breathing Aura Halo Ring"
+                        android:textColor="#E2E8F0" />
+
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/switchTouchTrail"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:checked="true"
+                        android:text="💫 Luminous Finger Glow Trail"
+                        android:textColor="#E2E8F0" />
+                </LinearLayout>
+
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    app:selectionRequired="true"
-                    app:singleSelection="true" />
+                    android:layout_marginBottom="14dp"
+                    android:background="@drawable/bg_glass_card"
+                    android:orientation="vertical"
+                    android:padding="16dp">
 
-                <com.google.android.material.switchmaterial.SwitchMaterial
-                    android:id="@+id/switchSkyline"
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="🎨 Skin, Accessories &amp; Size"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/chipGroupSkin"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        app:selectionRequired="true"
+                        app:singleSelection="true" />
+
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/chipGroupAccessory"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        app:selectionRequired="true"
+                        app:singleSelection="true" />
+
+                    <TextView
+                        android:id="@+id/tvSizeLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="Pet Size: 100%"
+                        android:textColor="#CBD5E1"
+                        android:textSize="13sp" />
+
+                    <SeekBar
+                        android:id="@+id/seekSize"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:max="60"
+                        android:progress="30"
+                        android:progressTint="#FFD43B"
+                        android:thumbTint="#FFD43B" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="Vertical Screen Position"
+                        android:textColor="#CBD5E1"
+                        android:textSize="13sp" />
+
+                    <SeekBar
+                        android:id="@+id/seekPosY"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:max="40"
+                        android:progress="24"
+                        android:progressTint="#38BDF8"
+                        android:thumbTint="#38BDF8" />
+                </LinearLayout>
+
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:checked="true"
-                    android:text="🏙️ Show Glowing City Skyline &amp; Beacons"
-                    android:textColor="#E2E8F0" />
+                    android:layout_marginBottom="14dp"
+                    android:background="@drawable/bg_glass_card"
+                    android:orientation="vertical"
+                    android:padding="16dp">
 
-                <TextView
-                    android:id="@+id/tvSleepLabel"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:text="Sleep Time: 11:00 PM"
-                    android:textColor="#CBD5E1"
-                    android:textSize="13sp" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="🌌 Sky, 3D City &amp; Sleep Routine"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
 
-                <SeekBar
-                    android:id="@+id/seekSleepHour"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:max="23"
-                    android:progress="23"
-                    android:progressTint="#818CF8"
-                    android:thumbTint="#818CF8" />
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/chipGroupSky"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        app:selectionRequired="true"
+                        app:singleSelection="true" />
 
-                <TextView
-                    android:id="@+id/tvWakeLabel"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:text="Wake Time: 6:00 AM"
-                    android:textColor="#CBD5E1"
-                    android:textSize="13sp" />
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/chipGroupEnergy"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        app:selectionRequired="true"
+                        app:singleSelection="true" />
 
-                <SeekBar
-                    android:id="@+id/seekWakeHour"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:max="23"
-                    android:progress="6"
-                    android:progressTint="#38BDF8"
-                    android:thumbTint="#38BDF8" />
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/switchSkyline"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:checked="true"
+                        android:text="🏙️ Show 3-Layer 3D Parallax City"
+                        android:textColor="#E2E8F0" />
+
+                    <TextView
+                        android:id="@+id/tvSleepLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="Sleep Time: 11:00 PM"
+                        android:textColor="#CBD5E1"
+                        android:textSize="13sp" />
+
+                    <SeekBar
+                        android:id="@+id/seekSleepHour"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:max="23"
+                        android:progress="23"
+                        android:progressTint="#818CF8"
+                        android:thumbTint="#818CF8" />
+
+                    <TextView
+                        android:id="@+id/tvWakeLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="Wake Time: 6:00 AM"
+                        android:textColor="#CBD5E1"
+                        android:textSize="13sp" />
+
+                    <SeekBar
+                        android:id="@+id/seekWakeHour"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:max="23"
+                        android:progress="6"
+                        android:progressTint="#38BDF8"
+                        android:thumbTint="#38BDF8" />
+                </LinearLayout>
             </LinearLayout>
 
+            <!-- TAB 4: AMBIENT AUDIO ONLY -->
             <LinearLayout
+                android:id="@+id/panelAudio"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
-                android:background="@drawable/bg_glass_card"
                 android:orientation="vertical"
-                android:padding="16dp">
+                android:visibility="gone">
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="🎵 Background Ambient Music"
-                    android:textColor="#FFFFFF"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
-
-                <TextView
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:text="Soft ambient sound plays on Home Screen &amp; auto-pauses inside other apps."
-                    android:textColor="#8FA8D6"
-                    android:textSize="12sp" />
+                    android:layout_marginBottom="16dp"
+                    android:background="@drawable/bg_glass_card"
+                    android:orientation="vertical"
+                    android:padding="16dp">
 
-                <com.google.android.material.chip.ChipGroup
-                    android:id="@+id/chipGroupMusic"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    app:selectionRequired="true"
-                    app:singleSelection="true" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="🎵 Weather-Synced Ambient Music"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
 
-                <TextView
-                    android:id="@+id/tvMusicVolLabel"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:text="Music Volume: 45%"
-                    android:textColor="#CBD5E1"
-                    android:textSize="13sp" />
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="Choose Auto to match rain, winter, spring &amp; night automatically. Zero touch SFX — pauses inside other apps."
+                        android:textColor="#8FA8D6"
+                        android:textSize="12sp" />
 
-                <SeekBar
-                    android:id="@+id/seekMusicVol"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:max="100"
-                    android:progress="45"
-                    android:progressTint="#38BDF8"
-                    android:thumbTint="#38BDF8" />
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/chipGroupMusic"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        app:selectionRequired="true"
+                        app:singleSelection="true" />
+
+                    <TextView
+                        android:id="@+id/tvMusicVolLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="Music Volume: 45%"
+                        android:textColor="#CBD5E1"
+                        android:textSize="13sp" />
+
+                    <SeekBar
+                        android:id="@+id/seekMusicVol"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:max="100"
+                        android:progress="45"
+                        android:progressTint="#38BDF8"
+                        android:thumbTint="#38BDF8" />
+                </LinearLayout>
             </LinearLayout>
 
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 
+    <!-- Golden Glowing Bottom CTA -->
     <FrameLayout
         android:id="@+id/bottomDock"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:background="#E8060916"
+        android:background="#EC050814"
         android:paddingHorizontal="16dp"
         android:paddingVertical="12dp"
         app:layout_constraintBottom_toBottomOf="parent"
