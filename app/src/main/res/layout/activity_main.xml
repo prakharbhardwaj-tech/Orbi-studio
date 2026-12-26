@@ -57,7 +57,7 @@
                         android:layout_height="wrap_content"
                         android:paddingHorizontal="8dp"
                         android:paddingVertical="2dp"
-                        android:text="v4.4.0"
+                        android:text="v4.4.1"
                         android:textColor="#7DD3FC"
                         android:textSize="11sp"
                         android:textStyle="bold" />
@@ -67,7 +67,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="3D Live World • Weather Sync • Android 10+"
+                android:text="Stable Classic + 3D World • Android 10+"
                 android:textColor="#9BB0DA"
                 android:textSize="11sp" />
         </LinearLayout>
@@ -173,7 +173,7 @@
                         android:background="#0D1630"
                         android:paddingHorizontal="8dp"
                         android:paddingVertical="3dp"
-                        android:text="Installed: v4.4.0  →  New: v4.5.0"
+                        android:text="Installed: v4.4.1  →  New: v4.5.0"
                         android:textColor="#38BDF8"
                         android:textSize="11sp"
                         android:textStyle="bold" />
@@ -231,7 +231,7 @@
             <!-- Glowing Hero 3D Preview Stage -->
             <FrameLayout
                 android:layout_width="match_parent"
-                android:layout_height="312dp"
+                android:layout_height="296dp"
                 android:background="@drawable/bg_hero_preview"
                 android:padding="1.8dp">
 
@@ -779,7 +779,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="✨ Visual Mix &amp; Effects"
+                        android:text="✨ Visual Style (Classic / Hybrid / 3D)"
                         android:textColor="#FFFFFF"
                         android:textSize="15sp"
                         android:textStyle="bold" />
@@ -924,7 +924,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
                         android:checked="true"
-                        android:text="🏙️ Show 3-Layer 3D Parallax City"
+                        android:text="🏙️ Show City Skyline"
                         android:textColor="#E2E8F0" />
 
                     <TextView
@@ -1033,7 +1033,7 @@
         android:id="@+id/bottomDock"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:background="#EC050814"
+        android:background="#EB070B19"
         android:paddingHorizontal="16dp"
         android:paddingVertical="12dp"
         app:layout_constraintBottom_toBottomOf="parent"
