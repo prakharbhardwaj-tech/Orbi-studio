@@ -9,10 +9,10 @@ android {
 
     defaultConfig {
         applicationId = "com.orbi.pet"
-        minSdk = 26
+        minSdk = 29
         targetSdk = 34
-        versionCode = 13
-        versionName = "4.3.6"
+        versionCode = 14
+        versionName = "4.4.0"
     }
 
     signingConfigs {
