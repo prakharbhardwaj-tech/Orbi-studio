@@ -39,6 +39,11 @@ class OrbiPreviewView @JvmOverloads constructor(
         postInvalidateOnAnimation()
     }
 
+    fun triggerQuickMood(action: String) {
+        renderer.triggerQuickMood(action)
+        postInvalidateOnAnimation()
+    }
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         renderer.onSurfaceSizeChanged(w.toFloat(), h.toFloat())

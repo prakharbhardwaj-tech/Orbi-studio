@@ -25,12 +25,24 @@ import org.json.JSONObject
 class MainActivity : AppCompatActivity() {
 
     private lateinit var previewStage: OrbiPreviewView
+    private lateinit var tvLiveStatus: TextView
     private lateinit var config: JSONObject
 
     private var pendingRelease: OrbiUpdater.ReleaseInfo? = null
     private var downloadStartedExternally = false
 
-    // 11 distinct companions — Owl moved to future Birds variety pack!
+    private val uiStyleOptions = listOf(
+        "hybrid" to "✨ Hybrid Mix",
+        "classic" to "💛 Classic Gloss",
+        "modern" to "🚀 Modern Crisp"
+    )
+
+    private val fxStyleOptions = listOf(
+        "mix" to "🎆 Mix FX",
+        "vector" to "💫 Vector",
+        "classic" to "😍 Emoji Pops"
+    )
+
     private val petOptions = listOf(
         "orbi" to "🟡 Orbi",
         "dog" to "🐶 Doggy",
@@ -112,14 +124,39 @@ class MainActivity : AppCompatActivity() {
 
         config = OrbiConfig.getSettingsObj(this)
         previewStage = findViewById(R.id.previewStage)
+        tvLiveStatus = findViewById(R.id.tvLiveStatus)
         previewStage.applyConfigJson(config.toString())
+        refreshLiveStatusBadge()
 
         findViewById<View>(R.id.btnHelp).setOnClickListener {
+            bounceTap(it)
             showHelpDialog()
         }
 
         setupControls()
         setupInAppUpdater()
+    }
+
+    private fun bounceTap(view: View) {
+        view.animate().scaleX(0.94f).scaleY(0.94f).setDuration(75L).withEndAction {
+            view.animate().scaleX(1f).scaleY(1f).setDuration(110L).start()
+        }.start()
+    }
+
+    private fun refreshLiveStatusBadge() {
+        val petKey = config.optString("petType", "orbi")
+        val skyKey = config.optString("skyMode", "auto")
+        val petLabel = petOptions.firstOrNull { it.first == petKey }?.second ?: "🟡 Orbi"
+        val skyShort = when (skyKey) {
+            "sunrise" -> "🌅 Sunrise"
+            "day" -> "☀️ Day"
+            "sunset" -> "🌇 Sunset"
+            "night" -> "🌙 Night"
+            "aurora" -> "🌌 Aurora"
+            "pastel" -> "🎀 Pastel"
+            else -> "🕒 Auto"
+        }
+        tvLiveStatus.text = "$petLabel • $skyShort"
     }
 
     private fun applySystemInsets() {
@@ -148,28 +185,28 @@ class MainActivity : AppCompatActivity() {
 
     private fun showHelpDialog() {
         val helpMessage = """
-            🛠️ Troubleshooting (Agar Wallpaper Kabhi Ruke Ya Glitch Kare):
-
-            1. Sabse Aasaan & Best Fix — Restart Phone:
-               Ek baar Power Off / Restart karne se graphics memory refresh hoti hai aur ORBI bilkul smooth wapas chal padta hai.
-
-            2. Dobara Wallpaper Set Karein:
-               Neeche peela "Set ORBI as Live Wallpaper" button ek baar phir se dabayein.
-
-            3. Battery Saver Se Chhoot (Ek Baar ki Setting):
-               Vivo, Oppo, Realme, Xiaomi, Samsung, Motorola phones background mein live wallpaper rok sakte hain. Neeche "App Battery Settings" kholkar Battery -> Unrestricted / No Restrictions chunein.
+            ✨ Hybrid UI Controls (v4.3.6):
+            • Hybrid Mix: Classic jelly-gloss glow + Naye detailed pets + Mixed FX
+            • Classic Gloss: Purana round shiny look + Warm cream moon
+            • Modern Crisp: Sharp detailed animals + Pearly cratered moon
+            • Quick Mood Dock: Preview ke neeche Happy, Love, Flip, aur Sleep seedha test karein!
 
             ─────────────────────
 
-            🎮 Touch Controls:
-            • Single Tap: Elastic bounce & naya expression
-            • Double Tap: 360° Backflip sparkle trick
-            • Touch & Rub: Screen par ungli pherne se hearts
-            • Ambient Music: Home Screen par chalta hai aur doosre apps (YouTube, calls) ke andar apne-aap pause ho jaata hai.
+            🛠️ Troubleshooting (Agar Wallpaper Kabhi Ruke):
+
+            1. Sabse Best Fix — Restart Phone:
+               Ek baar Power Off / Restart karne se graphics memory refresh hoti hai aur ORBI smooth wapas chal padta hai.
+
+            2. Dobara Wallpaper Set Karein:
+               Neeche golden "Set ORBI as Live Wallpaper" button ek baar phir se dabayein.
+
+            3. Battery Saver Se Chhoot (Ek Baar ki Setting):
+               "App Battery Settings" kholkar Battery → Unrestricted / No Restrictions chunein.
         """.trimIndent()
 
         MaterialAlertDialogBuilder(this)
-            .setTitle("? Help & Troubleshooting")
+            .setTitle("❓ Help & Troubleshooting")
             .setMessage(helpMessage)
             .setNeutralButton("App Battery Settings") { _, _ ->
                 try {
@@ -243,7 +280,10 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        btnCheckUpdate.setOnClickListener { runCheck(manual = true) }
+        btnCheckUpdate.setOnClickListener {
+            bounceTap(it)
+            runCheck(manual = true)
+        }
 
         btnUpdateLater.setOnClickListener {
             cardUpdate.visibility = View.GONE
@@ -270,16 +310,51 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupControls() {
-        findViewById<Button>(R.id.btnSetWallpaper).setOnClickListener {
+        findViewById<View>(R.id.btnSetWallpaper).setOnClickListener {
+            bounceTap(it)
             openLiveWallpaperPicker()
         }
 
-        findViewById<TextView>(R.id.btnPreviewCycle).setOnClickListener {
+        findViewById<View>(R.id.btnPreviewCycle).setOnClickListener {
+            bounceTap(it)
             previewStage.triggerDemoTrick()
         }
 
+        findViewById<View>(R.id.btnMoodHappy).setOnClickListener {
+            bounceTap(it)
+            previewStage.triggerQuickMood("happy")
+        }
+        findViewById<View>(R.id.btnMoodLove).setOnClickListener {
+            bounceTap(it)
+            previewStage.triggerQuickMood("love")
+        }
+        findViewById<View>(R.id.btnMoodFlip).setOnClickListener {
+            bounceTap(it)
+            previewStage.triggerQuickMood("flip")
+        }
+        findViewById<View>(R.id.btnMoodSleep).setOnClickListener {
+            bounceTap(it)
+            previewStage.triggerQuickMood("sleep")
+        }
+
+        populateChips(findViewById(R.id.chipGroupUiStyle), uiStyleOptions, config.optString("uiStyle", "hybrid")) {
+            updateConfig("uiStyle", it)
+        }
+        populateChips(findViewById(R.id.chipGroupFxStyle), fxStyleOptions, config.optString("fxStyle", "mix")) {
+            updateConfig("fxStyle", it)
+            previewStage.triggerQuickMood("happy")
+        }
+        val switchAuraGlow = findViewById<SwitchMaterial>(R.id.switchAuraGlow)
+        switchAuraGlow.isChecked = config.optBoolean("auraGlow", true)
+        switchAuraGlow.setOnCheckedChangeListener { _, checked -> updateConfig("auraGlow", checked) }
+
+        val switchTouchTrail = findViewById<SwitchMaterial>(R.id.switchTouchTrail)
+        switchTouchTrail.isChecked = config.optBoolean("touchTrail", true)
+        switchTouchTrail.setOnCheckedChangeListener { _, checked -> updateConfig("touchTrail", checked) }
+
         populateChips(findViewById(R.id.chipGroupPet), petOptions, config.optString("petType", "orbi")) {
             updateConfig("petType", it)
+            refreshLiveStatusBadge()
         }
         populateChips(findViewById(R.id.chipGroupGender), genderOptions, config.optString("gender", "neutral")) {
             updateConfig("gender", it)
@@ -298,6 +373,7 @@ class MainActivity : AppCompatActivity() {
         }
         populateChips(findViewById(R.id.chipGroupSky), skyOptions, config.optString("skyMode", "auto")) {
             updateConfig("skyMode", it)
+            refreshLiveStatusBadge()
         }
         populateChips(findViewById(R.id.chipGroupEnergy), energyOptions, config.optString("energy", "normal")) {
             updateConfig("energy", it)
@@ -365,15 +441,15 @@ class MainActivity : AppCompatActivity() {
         group.removeAllViews()
         val bgStates = ColorStateList(
             arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-            intArrayOf(Color.parseColor("#2A3B6E"), Color.parseColor("#131C36"))
+            intArrayOf(Color.parseColor("#2B417A"), Color.parseColor("#111B36"))
         )
         val strokeStates = ColorStateList(
             arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-            intArrayOf(Color.parseColor("#FFD43B"), Color.parseColor("#24335C"))
+            intArrayOf(Color.parseColor("#FFD43B"), Color.parseColor("#2A3E70"))
         )
         val textStates = ColorStateList(
             arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-            intArrayOf(Color.parseColor("#FFD43B"), Color.parseColor("#E2E8F0"))
+            intArrayOf(Color.parseColor("#FFE066"), Color.parseColor("#E2E8F0"))
         )
 
         items.forEach { (key, label) ->
@@ -383,10 +459,13 @@ class MainActivity : AppCompatActivity() {
                 isChecked = (key == selectedKey)
                 chipBackgroundColor = bgStates
                 chipStrokeColor = strokeStates
-                chipStrokeWidth = 2.5f
+                chipStrokeWidth = 2.6f
                 setTextColor(textStates)
                 checkedIcon = null
-                setOnClickListener { onSelect(key) }
+                setOnClickListener {
+                    bounceTap(it)
+                    onSelect(key)
+                }
             }
             group.addView(chip)
         }

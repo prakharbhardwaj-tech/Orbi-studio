@@ -31,10 +31,13 @@ object OrbiConfig {
             defaultJson()
         }
 
-        // Smooth migration: Owl removed in v4.3.5 (moved to future Birds pack)
         if (obj.optString("petType", "orbi") == "owl") {
             obj.put("petType", "bird")
         }
+        if (!obj.has("uiStyle")) obj.put("uiStyle", "hybrid")
+        if (!obj.has("fxStyle")) obj.put("fxStyle", "mix")
+        if (!obj.has("auraGlow")) obj.put("auraGlow", true)
+        if (!obj.has("touchTrail")) obj.put("touchTrail", true)
         return obj
     }
 
@@ -57,5 +60,9 @@ object OrbiConfig {
         put("showSkyline", true)
         put("musicMode", "off")
         put("musicVolume", 0.45)
+        put("uiStyle", "hybrid")
+        put("fxStyle", "mix")
+        put("auraGlow", true)
+        put("touchTrail", true)
     }
 }
