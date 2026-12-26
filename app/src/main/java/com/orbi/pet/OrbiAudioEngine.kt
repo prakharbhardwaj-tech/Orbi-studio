@@ -48,7 +48,7 @@ class OrbiAudioEngine {
                     "lofi" -> 8.0
                     "musicbox" -> 6.0
                     "crickets" -> 6.0
-                    else -> 5.0 // rain
+                    else -> 5.0
                 }
                 val numSamples = (sampleRate * loopSec).toInt()
                 val raw = DoubleArray(numSamples)
@@ -60,7 +60,7 @@ class OrbiAudioEngine {
                     "crickets" -> generateNightCrickets(raw, sampleRate)
                 }
 
-                // Seamless circular crossfade at loop seam so zero click/pop occurs
+                // Seamless circular crossfade at loop seam
                 val fadeSamples = (sampleRate * 0.18).toInt().coerceAtMost(numSamples / 6)
                 for (i in 0 until fadeSamples) {
                     val t = i.toDouble() / fadeSamples.toDouble()
@@ -119,7 +119,6 @@ class OrbiAudioEngine {
 
     private fun generateRain(out: DoubleArray, sr: Int) {
         val rng = Random(107)
-        // Warm pink-ish rain noise using two cascaded low-pass filters
         var b0 = 0.0
         var b1 = 0.0
         var dropEnv = 0.0
@@ -131,7 +130,6 @@ class OrbiAudioEngine {
             b1 = 0.78 * b1 + b0 * 0.35
             var sample = b1 * 2.1
 
-            // Occasional gentle soft water droplet shimmer
             if (rng.nextInt(sr / 2) == 0 && dropEnv < 0.05) {
                 dropEnv = 0.16 + rng.nextDouble(0.0, 0.12)
                 dropFreq = 700.0 + rng.nextDouble(0.0, 650.0)
@@ -147,7 +145,6 @@ class OrbiAudioEngine {
     }
 
     private fun generateLofiPad(out: DoubleArray, sr: Int) {
-        // Warm calm chord progression: Cmaj7 -> Am7 -> Fmaj7 -> G6
         val chords = arrayOf(
             doubleArrayOf(261.63, 329.63, 392.00, 493.88),
             doubleArrayOf(220.00, 261.63, 329.63, 392.00),
@@ -190,11 +187,9 @@ class OrbiAudioEngine {
         var breeze = 0.0
         for (i in out.indices) {
             val t = i.toDouble() / sr
-            // Ultra-soft night wind bed
             breeze = 0.985 * breeze + rng.nextDouble(-1.0, 1.0) * 0.025
             var sample = breeze * 0.9
 
-            // Distant rhythmic cricket pulse (softer lower harmonic instead of harsh 4100Hz constant tone)
             val chirpCycle = t % 1.5
             if (chirpCycle in 0.10..0.46) {
                 val pulse = ((chirpCycle - 0.10) * 28.0) % 1.0

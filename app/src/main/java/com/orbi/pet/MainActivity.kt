@@ -1,19 +1,28 @@
 package com.orbi.pet
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.app.WallpaperManager
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.location.LocationManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
+import android.view.inputmethod.EditorInfo
 import android.widget.Button
+import android.widget.EditText
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.chip.Chip
@@ -21,41 +30,69 @@ import com.google.android.material.chip.ChipGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.switchmaterial.SwitchMaterial
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
+    private companion object {
+        const val REQ_COARSE_LOCATION = 404
+    }
+
     private lateinit var previewStage: OrbiPreviewView
     private lateinit var tvLiveStatus: TextView
+    private lateinit var tvWeatherDetail: TextView
     private lateinit var config: JSONObject
+    private lateinit var currentWeather: OrbiWeatherEngine.WeatherState
 
     private var pendingRelease: OrbiUpdater.ReleaseInfo? = null
     private var downloadStartedExternally = false
 
-    private val uiStyleOptions = listOf(
-        "hybrid" to "✨ Hybrid Mix",
-        "classic" to "💛 Classic Gloss",
-        "modern" to "🚀 Modern Crisp"
+    private val worldOptions = listOf(
+        "auto" to "✨ Auto (Weather)",
+        "city" to "🏙️ 3D City",
+        "beach" to "🏖️ Summer Beach",
+        "ocean" to "🌊 Ocean Reef"
     )
 
-    private val fxStyleOptions = listOf(
-        "mix" to "🎆 Mix FX",
-        "vector" to "💫 Vector",
-        "classic" to "😍 Emoji Pops"
+    private val categoryOptions = listOf(
+        "animals" to "🐾 Orbi & Animals",
+        "birds" to "🦜 Birds Pack",
+        "ocean" to "🐠 Fishes & Ocean"
     )
 
-    private val petOptions = listOf(
+    private val animalsList = listOf(
         "orbi" to "🟡 Orbi",
         "dog" to "🐶 Doggy",
         "cat" to "🐱 Kitty",
-        "bird" to "🐦 Bird",
         "bunny" to "🐰 Bunny",
         "panda" to "🐼 Panda",
         "fox" to "🦊 Fox",
         "bear" to "🐻 Bear",
         "frog" to "🐸 Frog",
-        "penguin" to "🐧 Penguin",
         "alien" to "👾 Alien"
     )
+
+    private val birdsList = listOf(
+        "bird" to "🐦 Sparrow",
+        "owl" to "🦉 Owl",
+        "parrot" to "🦜 Parrot",
+        "peacock" to "🦚 Peacock",
+        "eagle" to "🦅 Eagle",
+        "penguin" to "🐧 Penguin"
+    )
+
+    private val oceanList = listOf(
+        "clownfish" to "🐠 Clownfish",
+        "goldfish" to "🐟 Goldfish",
+        "jellyfish" to "🪼 Jellyfish",
+        "dolphin" to "🐬 Dolphin"
+    )
+
+    private val allPetsMap: Map<String, String> by lazy {
+        (animalsList + birdsList + oceanList).toMap()
+    }
 
     private val genderOptions = listOf(
         "neutral" to "✨ Classic",
@@ -67,6 +104,36 @@ class MainActivity : AppCompatActivity() {
         "cute" to "🥰 Cute",
         "funny" to "😜 Funny",
         "mature" to "🎩 Mature"
+    )
+
+    private val weatherModeOptions = listOf(
+        "live" to "📡 Live Sync",
+        "sunny" to "☀️ Sunny",
+        "cloudy" to "☁️ Cloudy",
+        "rain" to "🌧️ Rain",
+        "storm" to "⛈️ Storm",
+        "snow" to "❄️ Snow",
+        "fog" to "🌫️ Fog"
+    )
+
+    private val seasonOptions = listOf(
+        "auto" to "🕒 Auto",
+        "spring" to "🌸 Spring",
+        "summer" to "☀️ Summer",
+        "monsoon" to "🌧️ Monsoon",
+        "winter" to "❄️ Winter"
+    )
+
+    private val uiStyleOptions = listOf(
+        "hybrid" to "✨ Hybrid Mix",
+        "classic" to "💛 Classic Gloss",
+        "modern" to "🚀 Modern Crisp"
+    )
+
+    private val fxStyleOptions = listOf(
+        "mix" to "🎆 Mix FX",
+        "vector" to "💫 Vector",
+        "classic" to "😍 Emoji Pops"
     )
 
     private val skinOptions = listOf(
@@ -81,7 +148,7 @@ class MainActivity : AppCompatActivity() {
     )
 
     private val accessoryOptions = listOf(
-        "auto" to "🕒 Auto (Smart)",
+        "auto" to "🕒 Auto",
         "ribbon" to "🎀 Ribbon",
         "flower" to "🌸 Flower",
         "sunglasses" to "🕶️ Shades",
@@ -91,14 +158,6 @@ class MainActivity : AppCompatActivity() {
         "chai" to "☕ Chai",
         "nightcap" to "😴 Cap",
         "none" to "🚫 None"
-    )
-
-    private val musicOptions = listOf(
-        "off" to "🔇 Off",
-        "rain" to "🌧️ Rain",
-        "lofi" to "🎹 Lo-Fi",
-        "crickets" to "🦗 Night",
-        "musicbox" to "🎵 Chimes"
     )
 
     private val skyOptions = listOf(
@@ -117,24 +176,91 @@ class MainActivity : AppCompatActivity() {
         "hyper" to "⚡ Hyper"
     )
 
+    private val musicOptions = listOf(
+        "auto" to "🌦️ Auto (Weather)",
+        "off" to "🔇 Off",
+        "rain" to "🌧️ Rain",
+        "lofi" to "🎹 Lo-Fi",
+        "crickets" to "🦗 Night",
+        "musicbox" to "🎵 Chimes"
+    )
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         applySystemInsets()
 
         config = OrbiConfig.getSettingsObj(this)
+        currentWeather = OrbiWeatherEngine.loadCachedState(this)
         previewStage = findViewById(R.id.previewStage)
         tvLiveStatus = findViewById(R.id.tvLiveStatus)
+        tvWeatherDetail = findViewById(R.id.tvWeatherDetail)
+
+        previewStage.onMusicPillActivated = { mode ->
+            runOnUiThread {
+                config.put("musicMode", mode)
+                OrbiConfig.saveSettingsObj(this, config)
+                populateChips(findViewById(R.id.chipGroupMusic), musicOptions, mode) {
+                    updateConfig("musicMode", it)
+                }
+                Toast.makeText(this, "🎵 Ambient music turned ON ($mode)!", Toast.LENGTH_SHORT).show()
+            }
+        }
+
         previewStage.applyConfigJson(config.toString())
-        refreshLiveStatusBadge()
+        previewStage.applyWeatherState(currentWeather)
 
         findViewById<View>(R.id.btnHelp).setOnClickListener {
             bounceTap(it)
             showHelpDialog()
         }
 
+        setupTabs()
         setupControls()
+        setupWeatherUi()
         setupInAppUpdater()
+        refreshBadges()
+
+        // Silently fetch live weather if stale (>45 min)
+        OrbiWeatherEngine.maybeRefresh(this, force = false) { fresh ->
+            if (fresh != null) {
+                currentWeather = fresh
+                previewStage.applyWeatherState(fresh)
+                refreshBadges()
+            }
+        }
+    }
+
+    private fun setupTabs() {
+        val tabs = listOf(
+            findViewById<TextView>(R.id.tabBtnPets),
+            findViewById<TextView>(R.id.tabBtnWeather),
+            findViewById<TextView>(R.id.tabBtnLook),
+            findViewById<TextView>(R.id.tabBtnAudio)
+        )
+        val panels = listOf(
+            findViewById<View>(R.id.panelPets),
+            findViewById<View>(R.id.panelWeather),
+            findViewById<View>(R.id.panelLook),
+            findViewById<View>(R.id.panelAudio)
+        )
+
+        fun selectTab(index: Int) {
+            for (i in tabs.indices) {
+                val active = (i == index)
+                panels[i].visibility = if (active) View.VISIBLE else View.GONE
+                tabs[i].setBackgroundResource(if (active) R.drawable.bg_tab_active else 0)
+                tabs[i].setTextColor(Color.parseColor(if (active) "#FFD43B" else "#94A3B8"))
+            }
+        }
+
+        tabs.forEachIndexed { idx, tv ->
+            tv.setOnClickListener {
+                bounceTap(it)
+                selectTab(idx)
+            }
+        }
+        selectTab(0)
     }
 
     private fun bounceTap(view: View) {
@@ -143,20 +269,27 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
-    private fun refreshLiveStatusBadge() {
+    private fun refreshBadges() {
         val petKey = config.optString("petType", "orbi")
-        val skyKey = config.optString("skyMode", "auto")
-        val petLabel = petOptions.firstOrNull { it.first == petKey }?.second ?: "🟡 Orbi"
-        val skyShort = when (skyKey) {
-            "sunrise" -> "🌅 Sunrise"
-            "day" -> "☀️ Day"
-            "sunset" -> "🌇 Sunset"
-            "night" -> "🌙 Night"
-            "aurora" -> "🌌 Aurora"
-            "pastel" -> "🎀 Pastel"
-            else -> "🕒 Auto"
+        val petLabel = allPetsMap[petKey] ?: "🟡 Orbi"
+        val wOv = config.optString("weatherOverride", "live")
+        val effCond = if (wOv == "live") currentWeather.condition else wOv
+        val emoji = OrbiWeatherEngine.conditionEmoji(effCond)
+        val tempTxt = if (wOv == "live" && currentWeather.isLiveFetch) " ${currentWeather.tempC.toInt()}°C" else ""
+        tvLiveStatus.text = "$petLabel • $emoji$tempTxt"
+
+        val sOv = config.optString("seasonOverride", "auto")
+        val effSeason = if (sOv == "auto") currentWeather.season else sOv
+        val timeText = if (currentWeather.updatedAtMs > 0L) {
+            SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(currentWeather.updatedAtMs))
+        } else {
+            "Not synced yet"
         }
-        tvLiveStatus.text = "$petLabel • $skyShort"
+        val modeNote = if (wOv == "live") "Live Sync" else "Preview: ${OrbiWeatherEngine.conditionLabel(wOv)}"
+        tvWeatherDetail.text =
+            "📍 ${currentWeather.cityLabel} • $emoji ${OrbiWeatherEngine.conditionLabel(effCond)} (${currentWeather.tempC.toInt()}°C)\n" +
+                "Season: ${OrbiWeatherEngine.seasonLabel(effSeason)} • $modeNote\n" +
+                "Last updated: $timeText"
     }
 
     private fun applySystemInsets() {
@@ -167,42 +300,34 @@ class MainActivity : AppCompatActivity() {
 
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.rootContainer)) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            topBar.setPadding(
-                topBar.paddingLeft,
-                baseTopPad + bars.top,
-                topBar.paddingRight,
-                topBar.paddingBottom
-            )
-            bottomDock.setPadding(
-                bottomDock.paddingLeft,
-                bottomDock.paddingTop,
-                bottomDock.paddingRight,
-                baseBottomPad + bars.bottom
-            )
+            topBar.setPadding(topBar.paddingLeft, baseTopPad + bars.top, topBar.paddingRight, topBar.paddingBottom)
+            bottomDock.setPadding(bottomDock.paddingLeft, bottomDock.paddingTop, bottomDock.paddingRight, baseBottomPad + bars.bottom)
             insets
         }
     }
 
     private fun showHelpDialog() {
         val helpMessage = """
-            ✨ Hybrid UI Controls (v4.3.6):
-            • Hybrid Mix: Classic jelly-gloss glow + Naye detailed pets + Mixed FX
-            • Classic Gloss: Purana round shiny look + Warm cream moon
-            • Modern Crisp: Sharp detailed animals + Pearly cratered moon
-            • Quick Mood Dock: Preview ke neeche Happy, Love, Flip, aur Sleep seedha test karein!
+            ✨ ORBI v4.4.0 (Android 10+ Edition):
+            • Full-Body 3D Animals, Birds Pack (Sparrow, Owl, Parrot, Peacock, Eagle, Penguin) & Ocean Fishes
+            • Orbi Cute Pop-Out Limbs + 3-Layer 3D Parallax City & Summer Beach
+            • Interactive Popping Bubbles: Seedha bubble par tap karke phodo!
+            • Live Weather + Rain Music Pill: Baarish ya Snow ke waqt character side hokar Audio Toggle dikhata hai.
 
             ─────────────────────
 
-            🛠️ Troubleshooting (Agar Wallpaper Kabhi Ruke):
+            🛠️ Troubleshooting & Low-Heat Tips:
 
             1. Sabse Best Fix — Restart Phone:
-               Ek baar Power Off / Restart karne se graphics memory refresh hoti hai aur ORBI smooth wapas chal padta hai.
+               Agar kabhi wallpaper ruke ya glitch kare, toh Power Off / Restart se graphics memory refresh hoti hai.
 
-            2. Dobara Wallpaper Set Karein:
-               Neeche golden "Set ORBI as Live Wallpaper" button ek baar phir se dabayein.
+            2. Dobara Set Karein:
+               Neeche golden "Set ORBI as Live Wallpaper" button phir se dabayein.
 
-            3. Battery Saver Se Chhoot (Ek Baar ki Setting):
-               "App Battery Settings" kholkar Battery → Unrestricted / No Restrictions chunein.
+            3. Battery Saver Se Chhoot:
+               "App Battery Settings" kholkar Battery → Unrestricted chunein.
+            4. Heating & Battery Protection:
+               App shaant samay ~20-30 FPS par chal kar phone thanda rakhta hai aur touch karte hi full smooth speed par aa jaata hai.
         """.trimIndent()
 
         MaterialAlertDialogBuilder(this)
@@ -210,20 +335,137 @@ class MainActivity : AppCompatActivity() {
             .setMessage(helpMessage)
             .setNeutralButton("App Battery Settings") { _, _ ->
                 try {
-                    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                         data = Uri.parse("package:$packageName")
-                    }
-                    startActivity(intent)
+                    })
                 } catch (_: Exception) {
-                    Toast.makeText(
-                        this,
-                        "Settings → Apps → ORBI → Battery → Unrestricted",
-                        Toast.LENGTH_LONG
-                    ).show()
+                    Toast.makeText(this, "Settings → Apps → ORBI → Battery → Unrestricted", Toast.LENGTH_LONG).show()
                 }
             }
             .setPositiveButton("Got It", null)
             .show()
+    }
+
+    private fun setupWeatherUi() {
+        val etCity = findViewById<EditText>(R.id.etCitySearch)
+        val btnSearch = findViewById<Button>(R.id.btnSearchCity)
+        val btnRefresh = findViewById<View>(R.id.btnRefreshWeather)
+        val btnGps = findViewById<Button>(R.id.btnUseGps)
+
+        fun runCitySearch() {
+            val q = etCity.text?.toString()?.trim().orEmpty()
+            if (q.length < 2) {
+                Toast.makeText(this, "Type at least 2 letters of city name", Toast.LENGTH_SHORT).show()
+                return
+            }
+            btnSearch.isEnabled = false
+            btnSearch.text = "..."
+            OrbiWeatherEngine.searchCity(q) { matches ->
+                btnSearch.isEnabled = true
+                btnSearch.text = "Find"
+                if (matches.isEmpty()) {
+                    Toast.makeText(this, "City not found — check internet or spelling", Toast.LENGTH_SHORT).show()
+                    return@searchCity
+                }
+                val labels = matches.map { it.displayLabel() }.toTypedArray()
+                MaterialAlertDialogBuilder(this)
+                    .setTitle("Select Your City")
+                    .setItems(labels) { _, which ->
+                        val picked = matches[which]
+                        config.put("cityName", picked.name)
+                        config.put("cityLat", picked.lat)
+                        config.put("cityLon", picked.lon)
+                        config.put("weatherOverride", "live")
+                        OrbiConfig.saveSettingsObj(this, config)
+                        populateChips(findViewById(R.id.chipGroupWeather), weatherModeOptions, "live") {
+                            updateConfig("weatherOverride", it)
+                            refreshBadges()
+                        }
+                        previewStage.applyConfigJson(config.toString())
+                        OrbiWeatherEngine.maybeRefresh(this, force = true) { fresh ->
+                            if (fresh != null) {
+                                currentWeather = fresh
+                                previewStage.applyWeatherState(fresh)
+                                refreshBadges()
+                                Toast.makeText(this, "Synced weather for ${picked.name}!", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(this, "City saved! Weather will sync when online.", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                    .show()
+            }
+        }
+
+        btnSearch.setOnClickListener { runCitySearch() }
+        etCity.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                runCitySearch()
+                true
+            } else false
+        }
+
+        btnRefresh.setOnClickListener {
+            bounceTap(it)
+            Toast.makeText(this, "Updating live weather...", Toast.LENGTH_SHORT).show()
+            OrbiWeatherEngine.maybeRefresh(this, force = true) { fresh ->
+                if (fresh != null) {
+                    currentWeather = fresh
+                    previewStage.applyWeatherState(fresh)
+                    refreshBadges()
+                    Toast.makeText(this, "Updated: ${OrbiWeatherEngine.conditionLabel(fresh.condition)} (${fresh.tempC.toInt()}°C)", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(this, "Offline — using saved weather cache", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+
+        btnGps.setOnClickListener {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                fetchCoarseLocationAndSync()
+            } else {
+                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), REQ_COARSE_LOCATION)
+            }
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_COARSE_LOCATION && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            fetchCoarseLocationAndSync()
+        } else if (requestCode == REQ_COARSE_LOCATION) {
+            Toast.makeText(this, "No problem! Type your city name above instead.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun fetchCoarseLocationAndSync() {
+        try {
+            val lm = getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return
+            val loc = lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
+                ?: lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)
+                ?: lm.getLastKnownLocation(LocationManager.PASSIVE_PROVIDER)
+            if (loc == null) {
+                Toast.makeText(this, "Location unavailable — type city name above.", Toast.LENGTH_SHORT).show()
+                return
+            }
+            config.put("cityName", "My Location")
+            config.put("cityLat", loc.latitude)
+            config.put("cityLon", loc.longitude)
+            config.put("weatherOverride", "live")
+            OrbiConfig.saveSettingsObj(this, config)
+            previewStage.applyConfigJson(config.toString())
+            OrbiWeatherEngine.maybeRefresh(this, force = true) { fresh ->
+                if (fresh != null) {
+                    currentWeather = fresh
+                    previewStage.applyWeatherState(fresh)
+                    refreshBadges()
+                    Toast.makeText(this, "Live location weather synced!", Toast.LENGTH_SHORT).show()
+                }
+            }
+        } catch (_: Exception) {
+            Toast.makeText(this, "Could not read location — use City Search.", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun setupInAppUpdater() {
@@ -241,21 +483,14 @@ class MainActivity : AppCompatActivity() {
         tvVersion.text = "v$currentVerName"
 
         if (OrbiUpdater.consumeJustUpdatedFlag(this)) {
-            Toast.makeText(
-                this,
-                "🎉 Updated to ORBI v$currentVerName!",
-                Toast.LENGTH_LONG
-            ).show()
+            Toast.makeText(this, "🎉 Updated to ORBI v$currentVerName!", Toast.LENGTH_LONG).show()
         }
 
         fun runCheck(manual: Boolean) {
-            if (manual) {
-                btnCheckUpdate.text = "Checking..."
-            }
+            if (manual) btnCheckUpdate.text = "Checking..."
             OrbiUpdater.checkForUpdate(this) { available, info, isOffline ->
                 val installedNow = OrbiUpdater.getCurrentVersionName(this)
                 tvVersion.text = "v$installedNow"
-
                 if (available && info != null) {
                     pendingRelease = info
                     btnCheckUpdate.text = "🔔 v${info.versionName}"
@@ -269,29 +504,18 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     btnCheckUpdate.text = if (isOffline) "🔄 Update" else "✅ Up to date"
                     if (manual) {
-                        val msg = if (isOffline) {
-                            "Offline — ORBI wallpaper keeps running normally!"
-                        } else {
-                            "You're on the latest version (v$installedNow) ✅"
-                        }
+                        val msg = if (isOffline) "Offline — ORBI keeps running normally!" else "You're on the latest version (v$installedNow) ✅"
                         Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
                     }
                 }
             }
         }
 
-        btnCheckUpdate.setOnClickListener {
-            bounceTap(it)
-            runCheck(manual = true)
-        }
-
+        btnCheckUpdate.setOnClickListener { bounceTap(it); runCheck(manual = true) }
         btnUpdateLater.setOnClickListener {
             cardUpdate.visibility = View.GONE
-            pendingRelease?.let {
-                btnCheckUpdate.text = "🔔 v${it.versionName}"
-            }
+            pendingRelease?.let { btnCheckUpdate.text = "🔔 v${it.versionName}" }
         }
-
         btnUpdateNow.setOnClickListener {
             val rel = pendingRelease ?: return@setOnClickListener
             val opened = OrbiUpdater.openExternalUpdateDownload(this, rel.apkUrl)
@@ -305,37 +529,80 @@ class MainActivity : AppCompatActivity() {
                 tvUpdateStatus.text = "Unable to open browser. Please check internet connection."
             }
         }
-
         runCheck(manual = false)
     }
 
     private fun setupControls() {
-        findViewById<View>(R.id.btnSetWallpaper).setOnClickListener {
-            bounceTap(it)
-            openLiveWallpaperPicker()
+        findViewById<View>(R.id.btnSetWallpaper).setOnClickListener { bounceTap(it); openLiveWallpaperPicker() }
+        findViewById<View>(R.id.btnPreviewCycle).setOnClickListener { bounceTap(it); previewStage.triggerDemoTrick() }
+
+        findViewById<View>(R.id.btnMoodHappy).setOnClickListener { bounceTap(it); previewStage.triggerQuickMood("happy") }
+        findViewById<View>(R.id.btnMoodLove).setOnClickListener { bounceTap(it); previewStage.triggerQuickMood("love") }
+        findViewById<View>(R.id.btnMoodFlip).setOnClickListener { bounceTap(it); previewStage.triggerQuickMood("flip") }
+        findViewById<View>(R.id.btnMoodSleep).setOnClickListener { bounceTap(it); previewStage.triggerQuickMood("sleep") }
+
+        populateChips(findViewById(R.id.chipGroupWorld), worldOptions, config.optString("worldTheme", "auto")) {
+            updateConfig("worldTheme", it)
         }
 
-        findViewById<View>(R.id.btnPreviewCycle).setOnClickListener {
-            bounceTap(it)
-            previewStage.triggerDemoTrick()
+        val initialPet = config.optString("petType", "orbi")
+        val initialCat = OrbiConfig.getPetCategory(initialPet)
+        fun refreshPetRow(cat: String, selectedPet: String) {
+            val list = when (cat) {
+                "birds" -> birdsList
+                "ocean" -> oceanList
+                else -> animalsList
+            }
+            val safeSel = if (list.any { it.first == selectedPet }) selectedPet else list.first().first
+            populateChips(findViewById(R.id.chipGroupPet), list, safeSel) {
+                updateConfig("petType", it)
+                config.put("petCategory", cat)
+                OrbiConfig.saveSettingsObj(this, config)
+                refreshBadges()
+            }
+            if (safeSel != selectedPet) {
+                updateConfig("petType", safeSel)
+                refreshBadges()
+            }
         }
 
-        findViewById<View>(R.id.btnMoodHappy).setOnClickListener {
-            bounceTap(it)
-            previewStage.triggerQuickMood("happy")
+        populateChips(findViewById(R.id.chipGroupCategory), categoryOptions, initialCat) { cat ->
+            config.put("petCategory", cat)
+            OrbiConfig.saveSettingsObj(this, config)
+            refreshPetRow(cat, config.optString("petType", "orbi"))
         }
-        findViewById<View>(R.id.btnMoodLove).setOnClickListener {
-            bounceTap(it)
-            previewStage.triggerQuickMood("love")
+        refreshPetRow(initialCat, initialPet)
+
+        val switchOrbiLimbs = findViewById<SwitchMaterial>(R.id.switchOrbiLimbs)
+        switchOrbiLimbs.isChecked = config.optBoolean("orbiLimbs", true)
+        switchOrbiLimbs.setOnCheckedChangeListener { _, checked -> updateConfig("orbiLimbs", checked) }
+
+        val switchFullBodyRoam = findViewById<SwitchMaterial>(R.id.switchFullBodyRoam)
+        switchFullBodyRoam.isChecked = config.optBoolean("fullBodyRoam", true)
+        switchFullBodyRoam.setOnCheckedChangeListener { _, checked -> updateConfig("fullBodyRoam", checked) }
+
+        populateChips(findViewById(R.id.chipGroupGender), genderOptions, config.optString("gender", "neutral")) {
+            updateConfig("gender", it)
         }
-        findViewById<View>(R.id.btnMoodFlip).setOnClickListener {
-            bounceTap(it)
-            previewStage.triggerQuickMood("flip")
+        populateChips(findViewById(R.id.chipGroupVibe), vibeOptions, config.optString("vibe", "cute")) {
+            updateConfig("vibe", it)
         }
-        findViewById<View>(R.id.btnMoodSleep).setOnClickListener {
-            bounceTap(it)
-            previewStage.triggerQuickMood("sleep")
+
+        populateChips(findViewById(R.id.chipGroupWeather), weatherModeOptions, config.optString("weatherOverride", "live")) {
+            updateConfig("weatherOverride", it)
+            refreshBadges()
         }
+        populateChips(findViewById(R.id.chipGroupSeason), seasonOptions, config.optString("seasonOverride", "auto")) {
+            updateConfig("seasonOverride", it)
+            refreshBadges()
+        }
+        val switchAutoSummerBeach = findViewById<SwitchMaterial>(R.id.switchAutoSummerBeach)
+        switchAutoSummerBeach.isChecked = config.optBoolean("autoSummerBeach", true)
+        switchAutoSummerBeach.setOnCheckedChangeListener { _, checked -> updateConfig("autoSummerBeach", checked) }
+
+        val switchWeatherNudge = findViewById<SwitchMaterial>(R.id.switchWeatherNudge)
+        switchWeatherNudge.isChecked = config.optBoolean("weatherAudioNudge", true)
+        switchWeatherNudge.setOnCheckedChangeListener { _, checked -> updateConfig("weatherAudioNudge", checked) }
 
         populateChips(findViewById(R.id.chipGroupUiStyle), uiStyleOptions, config.optString("uiStyle", "hybrid")) {
             updateConfig("uiStyle", it)
@@ -352,32 +619,22 @@ class MainActivity : AppCompatActivity() {
         switchTouchTrail.isChecked = config.optBoolean("touchTrail", true)
         switchTouchTrail.setOnCheckedChangeListener { _, checked -> updateConfig("touchTrail", checked) }
 
-        populateChips(findViewById(R.id.chipGroupPet), petOptions, config.optString("petType", "orbi")) {
-            updateConfig("petType", it)
-            refreshLiveStatusBadge()
-        }
-        populateChips(findViewById(R.id.chipGroupGender), genderOptions, config.optString("gender", "neutral")) {
-            updateConfig("gender", it)
-        }
-        populateChips(findViewById(R.id.chipGroupVibe), vibeOptions, config.optString("vibe", "cute")) {
-            updateConfig("vibe", it)
-        }
         populateChips(findViewById(R.id.chipGroupSkin), skinOptions, config.optString("skin", "natural")) {
             updateConfig("skin", it)
         }
         populateChips(findViewById(R.id.chipGroupAccessory), accessoryOptions, config.optString("accessory", "auto")) {
             updateConfig("accessory", it)
         }
-        populateChips(findViewById(R.id.chipGroupMusic), musicOptions, config.optString("musicMode", "off")) {
-            updateConfig("musicMode", it)
-        }
         populateChips(findViewById(R.id.chipGroupSky), skyOptions, config.optString("skyMode", "auto")) {
             updateConfig("skyMode", it)
-            refreshLiveStatusBadge()
         }
         populateChips(findViewById(R.id.chipGroupEnergy), energyOptions, config.optString("energy", "normal")) {
             updateConfig("energy", it)
         }
+
+        val switchSkyline = findViewById<SwitchMaterial>(R.id.switchSkyline)
+        switchSkyline.isChecked = config.optBoolean("showSkyline", true)
+        switchSkyline.setOnCheckedChangeListener { _, checked -> updateConfig("showSkyline", checked) }
 
         val tvSize = findViewById<TextView>(R.id.tvSizeLabel)
         val seekSize = findViewById<SeekBar>(R.id.seekSize)
@@ -391,25 +648,11 @@ class MainActivity : AppCompatActivity() {
         })
 
         val seekPosY = findViewById<SeekBar>(R.id.seekPosY)
-        val curPos = config.optDouble("posY", 0.54)
+        val curPos = config.optDouble("posY", 0.56)
         seekPosY.progress = ((curPos - 0.32) * 100).toInt().coerceIn(0, 40)
         seekPosY.setOnSeekBarChangeListener(simpleSeekListener { p ->
             updateConfig("posY", 0.32 + (p / 100.0))
         })
-
-        val tvMusicVol = findViewById<TextView>(R.id.tvMusicVolLabel)
-        val seekMusicVol = findViewById<SeekBar>(R.id.seekMusicVol)
-        val curVolPct = (config.optDouble("musicVolume", 0.45) * 100).toInt().coerceIn(0, 100)
-        seekMusicVol.progress = curVolPct
-        tvMusicVol.text = "Music Volume: $curVolPct%"
-        seekMusicVol.setOnSeekBarChangeListener(simpleSeekListener { p ->
-            tvMusicVol.text = "Music Volume: $p%"
-            updateConfig("musicVolume", p / 100.0)
-        })
-
-        val switchSkyline = findViewById<SwitchMaterial>(R.id.switchSkyline)
-        switchSkyline.isChecked = config.optBoolean("showSkyline", true)
-        switchSkyline.setOnCheckedChangeListener { _, checked -> updateConfig("showSkyline", checked) }
 
         val tvSleep = findViewById<TextView>(R.id.tvSleepLabel)
         val seekSleep = findViewById<SeekBar>(R.id.seekSleepHour)
@@ -429,6 +672,19 @@ class MainActivity : AppCompatActivity() {
         seekWake.setOnSeekBarChangeListener(simpleSeekListener { p ->
             tvWake.text = "Wake Time: ${formatHour(p)}"
             updateConfig("wakeHour", p)
+        })
+
+        populateChips(findViewById(R.id.chipGroupMusic), musicOptions, config.optString("musicMode", "off")) {
+            updateConfig("musicMode", it)
+        }
+        val tvMusicVol = findViewById<TextView>(R.id.tvMusicVolLabel)
+        val seekMusicVol = findViewById<SeekBar>(R.id.seekMusicVol)
+        val curVolPct = (config.optDouble("musicVolume", 0.45) * 100).toInt().coerceIn(0, 100)
+        seekMusicVol.progress = curVolPct
+        tvMusicVol.text = "Music Volume: $curVolPct%"
+        seekMusicVol.setOnSeekBarChangeListener(simpleSeekListener { p ->
+            tvMusicVol.text = "Music Volume: $p%"
+            updateConfig("musicVolume", p / 100.0)
         })
     }
 
@@ -479,22 +735,17 @@ class MainActivity : AppCompatActivity() {
 
     private fun openLiveWallpaperPicker() {
         try {
-            val intent = Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).apply {
+            startActivity(Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).apply {
                 putExtra(
                     WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
                     ComponentName(this@MainActivity, OrbiWallpaperService::class.java)
                 )
-            }
-            startActivity(intent)
+            })
         } catch (_: Exception) {
             try {
                 startActivity(Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER))
             } catch (_: Exception) {
-                Toast.makeText(
-                    this,
-                    "Long-press Home Screen → Wallpapers → Live Wallpapers → ORBI",
-                    Toast.LENGTH_LONG
-                ).show()
+                Toast.makeText(this, "Long-press Home Screen → Wallpapers → Live Wallpapers → ORBI", Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -516,7 +767,6 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         previewStage.setPreviewActive(true)
-
         val rel = pendingRelease
         if (downloadStartedExternally && rel != null) {
             val actualCode = OrbiUpdater.getCurrentVersionCode(this)

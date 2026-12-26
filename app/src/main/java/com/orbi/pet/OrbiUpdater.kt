@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import org.json.JSONObject
@@ -26,22 +25,17 @@ object OrbiUpdater {
     fun getCurrentVersionCode(context: Context): Int {
         return try {
             val pInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                pInfo.longVersionCode.toInt()
-            } else {
-                @Suppress("DEPRECATION")
-                pInfo.versionCode
-            }
+            pInfo.longVersionCode.toInt()
         } catch (_: Exception) {
-            13
+            14
         }
     }
 
     fun getCurrentVersionName(context: Context): String {
         return try {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "4.3.6"
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "4.4.0"
         } catch (_: Exception) {
-            "4.3.6"
+            "4.4.0"
         }
     }
 

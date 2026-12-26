@@ -16,13 +16,25 @@ class OrbiPreviewView @JvmOverloads constructor(
     private val renderer = OrbiRenderer(audioEngine)
     private var isActive = true
 
+    var onMusicPillActivated: ((String) -> Unit)? = null
+        set(value) {
+            field = value
+            renderer.onMusicPillActivated = value
+        }
+
     init {
         setLayerType(LAYER_TYPE_HARDWARE, null)
         renderer.applyConfigJson(OrbiConfig.getSettingsJson(context))
+        renderer.applyWeatherState(OrbiWeatherEngine.loadCachedState(context))
     }
 
     fun applyConfigJson(json: String) {
         renderer.applyConfigJson(json)
+        postInvalidateOnAnimation()
+    }
+
+    fun applyWeatherState(state: OrbiWeatherEngine.WeatherState) {
+        renderer.applyWeatherState(state)
         postInvalidateOnAnimation()
     }
 
@@ -78,6 +90,7 @@ class OrbiPreviewView @JvmOverloads constructor(
     override fun onDetachedFromWindow() {
         isActive = false
         audioEngine.release()
+        renderer.release()
         super.onDetachedFromWindow()
     }
 }

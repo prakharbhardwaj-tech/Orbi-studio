@@ -40,7 +40,11 @@ class OrbiWallpaperService : WallpaperService() {
         override fun onCreate(surfaceHolder: SurfaceHolder?) {
             super.onCreate(surfaceHolder)
             setTouchEventsEnabled(true)
+            renderer.onMusicPillActivated = { chosenMode ->
+                OrbiConfig.updateSingleKey(this@OrbiWallpaperService, "musicMode", chosenMode)
+            }
             renderer.applyConfigJson(OrbiConfig.getSettingsJson(this@OrbiWallpaperService))
+            renderer.applyWeatherState(OrbiWeatherEngine.loadCachedState(this@OrbiWallpaperService))
             OrbiConfig.prefs(this@OrbiWallpaperService).registerOnSharedPreferenceChangeListener(this)
         }
 
@@ -79,6 +83,10 @@ class OrbiWallpaperService : WallpaperService() {
                 drawSingleFrame(System.nanoTime())
                 startVSyncLoop()
                 startWatchdog()
+                // Quietly refresh cached weather only when >45 mins stale
+                OrbiWeatherEngine.maybeRefresh(this@OrbiWallpaperService, force = false) { fresh ->
+                    if (fresh != null) renderer.applyWeatherState(fresh)
+                }
             } else {
                 stopVSyncLoop()
                 stopWatchdog()
@@ -105,7 +113,11 @@ class OrbiWallpaperService : WallpaperService() {
 
         override fun doFrame(frameTimeNanos: Long) {
             if (!isEngineVisible || !hasValidSurface) return
-            drawSingleFrame(frameTimeNanos)
+            val targetIntervalMs = renderer.getTargetFrameIntervalMs()
+            val nowMs = SystemClock.elapsedRealtime()
+            if (targetIntervalMs == 0L || (nowMs - lastDrawElapsedMs) >= targetIntervalMs) {
+                drawSingleFrame(frameTimeNanos)
+            }
             Choreographer.getInstance().postFrameCallback(this)
         }
 
@@ -141,19 +153,23 @@ class OrbiWallpaperService : WallpaperService() {
         override fun onTouchEvent(event: MotionEvent) {
             super.onTouchEvent(event)
             when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> renderer.onPointerDown(event.x, event.y)
+                MotionEvent.ACTION_DOWN -> {
+                    renderer.onPointerDown(event.x, event.y)
+                    lastDrawElapsedMs = 0L // render next frame immediately for crisp zero-latency touch!
+                }
                 MotionEvent.ACTION_MOVE -> renderer.onPointerMove(event.x, event.y)
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> renderer.onPointerUp()
             }
         }
 
         override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) {
-            if (key == OrbiConfig.KEY_CONFIG_JSON) {
-                mainHandler.post {
+            when (key) {
+                OrbiConfig.KEY_CONFIG_JSON -> mainHandler.post {
                     renderer.applyConfigJson(OrbiConfig.getSettingsJson(this@OrbiWallpaperService))
-                    if (isEngineVisible) {
-                        drawSingleFrame(System.nanoTime())
-                    }
+                    if (isEngineVisible) drawSingleFrame(System.nanoTime())
+                }
+                OrbiConfig.KEY_WEATHER_CACHE_JSON -> mainHandler.post {
+                    renderer.applyWeatherState(OrbiWeatherEngine.loadCachedState(this@OrbiWallpaperService))
                 }
             }
         }
@@ -172,6 +188,7 @@ class OrbiWallpaperService : WallpaperService() {
             stopWatchdog()
             OrbiConfig.prefs(this@OrbiWallpaperService).unregisterOnSharedPreferenceChangeListener(this)
             audioEngine.release()
+            renderer.release()
             super.onDestroy()
         }
     }
