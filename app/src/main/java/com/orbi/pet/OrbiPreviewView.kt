@@ -13,14 +13,13 @@ class OrbiPreviewView @JvmOverloads constructor(
 ) : View(context, attrs) {
 
     private val audioEngine = OrbiAudioEngine()
-    private val renderer = OrbiRenderer(audioEngine)
+    private val renderer = OrbiRenderer(audioEngine, context)
     private var isActive = true
 
     var onMusicPillActivated: ((String) -> Unit)? = null
-        set(value) {
-            field = value
-            renderer.onMusicPillActivated = value
-        }
+        set(value) { field = value; renderer.onMusicPillActivated = value }
+    var onTempleSoundToggle: ((Boolean) -> Unit)? = null
+        set(value) { field = value; renderer.onTempleSoundToggle = value }
 
     init {
         setLayerType(LAYER_TYPE_HARDWARE, null)

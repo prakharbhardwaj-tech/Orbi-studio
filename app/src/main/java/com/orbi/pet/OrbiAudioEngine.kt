@@ -47,6 +47,7 @@ class OrbiAudioEngine {
                 val loopSec = when (mode) {
                     "lofi" -> 8.0
                     "musicbox" -> 6.0
+                    "temple" -> 7.0
                     "crickets" -> 6.0
                     else -> 5.0
                 }
@@ -57,6 +58,7 @@ class OrbiAudioEngine {
                     "rain" -> generateRain(raw, sampleRate)
                     "lofi" -> generateLofiPad(raw, sampleRate)
                     "musicbox" -> generateMusicBox(raw, sampleRate)
+                    "temple" -> generateTempleBells(raw, sampleRate)
                     "crickets" -> generateNightCrickets(raw, sampleRate)
                 }
 
@@ -179,6 +181,22 @@ class OrbiAudioEngine {
             val p = 2.0 * PI * f * localT
             val bell = sin(p) * 0.75 + sin(p * 2.0) * 0.18 + sin(p * 3.0) * 0.07
             out[i] = bell * attack * decay
+        }
+    }
+
+    private fun generateTempleBells(out: DoubleArray, sr: Int) {
+        // Soft, widely spaced brass-bell tones; deliberately restrained peak level.
+        val notes = doubleArrayOf(392.0, 523.25, 440.0)
+        for (i in out.indices) {
+            val t = i.toDouble() / sr
+            val slot = (t % 7.0)
+            val noteIndex = when { slot < 0.55 -> 0; slot in 2.25..2.80 -> 1; slot in 4.65..5.20 -> 2; else -> -1 }
+            if (noteIndex < 0) { out[i] = 0.0; continue }
+            val local = when (noteIndex) { 0 -> slot; 1 -> slot - 2.25; else -> slot - 4.65 }
+            val f = notes[noteIndex]
+            val env = (1.0 - (local / 0.58)).coerceIn(0.0, 1.0) * kotlin.math.exp(-local * 2.8)
+            val phase = 2.0 * PI * f * local
+            out[i] = (sin(phase) * 0.55 + sin(phase * 2.71) * 0.16 + sin(phase * 4.08) * 0.07) * env * 0.42
         }
     }
 

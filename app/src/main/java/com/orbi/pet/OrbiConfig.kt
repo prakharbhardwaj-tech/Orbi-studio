@@ -68,6 +68,9 @@ object OrbiConfig {
 
     fun defaultJson(): JSONObject = JSONObject().apply {
         put("petCategory", "animals")
+        put("deityIndex", 0)
+        put("templeSoundEnabled", false)
+        put("templeRoutineOverride", "auto")
         put("petType", "orbi")
         put("worldTheme", "auto")        // auto | city | beach | ocean
         put("gender", "neutral")

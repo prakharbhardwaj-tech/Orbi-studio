@@ -59,7 +59,8 @@ class MainActivity : AppCompatActivity() {
     private val categoryOptions = listOf(
         "animals" to "🐾 Orbi & Animals",
         "birds" to "🦜 Birds Pack",
-        "ocean" to "🐠 Fishes & Ocean"
+        "ocean" to "🐠 Fishes & Ocean",
+        "devotion" to "🪔 Devotion Temple"
     )
 
     private val animalsList = listOf(
@@ -93,6 +94,17 @@ class MainActivity : AppCompatActivity() {
     private val allPetsMap: Map<String, String> by lazy {
         (animalsList + birdsList + oceanList).toMap()
     }
+
+    private val deityOptions = listOf(
+        "0" to "🙏 गणेश जी", "1" to "🔱 शिव जी", "2" to "🪷 नारायण", "3" to "🦚 कृष्ण जी",
+        "4" to "🏹 श्री राम", "5" to "🌺 माँ दुर्गा", "6" to "🪷 माँ लक्ष्मी", "7" to "🚩 हनुमान जी",
+        "8" to "🎼 माँ सरस्वती", "9" to "🛕 जगन्नाथ जी", "10" to "🐀 करणी माता", "11" to "🌸 जीण माता"
+    )
+
+    private val templeRoutineOptions = listOf(
+        "auto" to "🕒 Auto IST", "morning" to "🌅 Morning Aarti", "prasad" to "🍯 Prasad",
+        "evening" to "🪔 Sandhya Aarti", "shayan" to "🌙 Shayan"
+    )
 
     private val genderOptions = listOf(
         "neutral" to "✨ Classic",
@@ -207,6 +219,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        previewStage.onTempleSoundToggle = { enabled -> runOnUiThread { updateConfig("templeSoundEnabled", enabled) } }
         previewStage.applyConfigJson(config.toString())
         previewStage.applyWeatherState(currentWeather)
 
@@ -546,24 +559,36 @@ class MainActivity : AppCompatActivity() {
         }
 
         val initialPet = config.optString("petType", "orbi")
-        val initialCat = OrbiConfig.getPetCategory(initialPet)
+        val initialCat = config.optString("petCategory", OrbiConfig.getPetCategory(initialPet))
         fun refreshPetRow(cat: String, selectedPet: String) {
-            val list = when (cat) {
-                "birds" -> birdsList
-                "ocean" -> oceanList
-                else -> animalsList
+            val deityLabel = findViewById<TextView>(R.id.tvDeityLabel)
+            val deityGroup = findViewById<ChipGroup>(R.id.chipGroupDeity)
+            val routineLabel = findViewById<TextView>(R.id.tvTempleRoutineLabel)
+            val routineGroup = findViewById<ChipGroup>(R.id.chipGroupTempleRoutine)
+            val petGroup = findViewById<ChipGroup>(R.id.chipGroupPet)
+            val temple = cat == "devotion"
+            deityLabel.visibility = if (temple) View.VISIBLE else View.GONE
+            deityGroup.visibility = if (temple) View.VISIBLE else View.GONE
+            routineLabel.visibility = if (temple) View.VISIBLE else View.GONE
+            routineGroup.visibility = if (temple) View.VISIBLE else View.GONE
+            petGroup.visibility = if (temple) View.GONE else View.VISIBLE
+            if (temple) {
+                val selected = config.optInt("deityIndex", 0).toString()
+                populateChips(deityGroup, deityOptions, selected) { updateConfig("deityIndex", it.toInt()) }
+                populateChips(routineGroup, templeRoutineOptions, config.optString("templeRoutineOverride", "auto")) {
+                    updateConfig("templeRoutineOverride", it)
+                }
+                return
             }
+            val list = when (cat) { "birds" -> birdsList; "ocean" -> oceanList; else -> animalsList }
             val safeSel = if (list.any { it.first == selectedPet }) selectedPet else list.first().first
-            populateChips(findViewById(R.id.chipGroupPet), list, safeSel) {
+            populateChips(petGroup, list, safeSel) {
                 updateConfig("petType", it)
                 config.put("petCategory", cat)
                 OrbiConfig.saveSettingsObj(this, config)
                 refreshBadges()
             }
-            if (safeSel != selectedPet) {
-                updateConfig("petType", safeSel)
-                refreshBadges()
-            }
+            if (safeSel != selectedPet) { updateConfig("petType", safeSel); refreshBadges() }
         }
 
         populateChips(findViewById(R.id.chipGroupCategory), categoryOptions, initialCat) { cat ->
@@ -685,6 +710,10 @@ class MainActivity : AppCompatActivity() {
         }
         val tvMusicVol = findViewById<TextView>(R.id.tvMusicVolLabel)
         val seekMusicVol = findViewById<SeekBar>(R.id.seekMusicVol)
+        val templeSoundSwitch = findViewById<SwitchMaterial>(R.id.switchTempleSound)
+        templeSoundSwitch.isChecked = config.optBoolean("templeSoundEnabled", false)
+        templeSoundSwitch.setOnCheckedChangeListener { _, checked -> updateConfig("templeSoundEnabled", checked) }
+
         val curVolPct = (config.optDouble("musicVolume", 0.45) * 100).toInt().coerceIn(0, 100)
         seekMusicVol.progress = curVolPct
         tvMusicVol.text = "Music Volume: $curVolPct%"

@@ -19,7 +19,7 @@ class OrbiWallpaperService : WallpaperService() {
 
         private val mainHandler = Handler(Looper.getMainLooper())
         private val audioEngine = OrbiAudioEngine()
-        private val renderer = OrbiRenderer(audioEngine)
+        private val renderer = OrbiRenderer(audioEngine, this@OrbiWallpaperService)
 
         @Volatile private var isEngineVisible = false
         @Volatile private var hasValidSurface = false
@@ -40,6 +40,7 @@ class OrbiWallpaperService : WallpaperService() {
         override fun onCreate(surfaceHolder: SurfaceHolder?) {
             super.onCreate(surfaceHolder)
             setTouchEventsEnabled(true)
+            renderer.onTempleSoundToggle = { enabled -> OrbiConfig.updateSingleKey(this@OrbiWallpaperService, "templeSoundEnabled", enabled) }
             renderer.onMusicPillActivated = { chosenMode ->
                 OrbiConfig.updateSingleKey(this@OrbiWallpaperService, "musicMode", chosenMode)
             }

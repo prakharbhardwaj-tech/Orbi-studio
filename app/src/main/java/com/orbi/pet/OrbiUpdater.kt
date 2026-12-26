@@ -27,15 +27,15 @@ object OrbiUpdater {
             val pInfo = context.packageManager.getPackageInfo(context.packageName, 0)
             pInfo.longVersionCode.toInt()
         } catch (_: Exception) {
-            15
+            16
         }
     }
 
     fun getCurrentVersionName(context: Context): String {
         return try {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "4.4.1"
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "4.5.0"
         } catch (_: Exception) {
-            "4.4.1"
+            "4.5.0"
         }
     }
 
