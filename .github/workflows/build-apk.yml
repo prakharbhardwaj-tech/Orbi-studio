@@ -3,6 +3,9 @@ name: Build & Release ORBI (Android 8–17+ & Web PC/Tablet)
 on:
   push:
     branches: [ "main" ]
+    paths-ignore:
+      - "cloudflare/**"
+      - "wrangler.toml"
   workflow_dispatch:
     inputs:
       compile_sdk:
