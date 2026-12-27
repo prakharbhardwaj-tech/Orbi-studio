@@ -17,8 +17,8 @@ android {
         // Mandatory Android 10+ (API 29) PLUS lightweight Eco-tuned Android 8.0/8.1/9 (API 26–28)!
         minSdk = 26
         targetSdk = orbiTargetSdk
-        versionCode = 20
-        versionName = "5.0.0"
+        versionCode = 21
+        versionName = "5.1.0"
 
         vectorDrawables {
             useSupportLibrary = true

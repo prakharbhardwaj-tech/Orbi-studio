@@ -1,4 +1,4 @@
-name: Build ORBI v5.0.0 (Android 8–17+ & Web PC/Tablet)
+name: Build & Release ORBI (Android 8–17+ & Web PC/Tablet)
 
 on:
   push:
@@ -10,9 +10,12 @@ on:
         required: false
         default: "36"
 
+permissions:
+  contents: write
+
 jobs:
   build:
-    name: Build Signed ORBI APKs (Android 8.0 → 17+)
+    name: Build & Release Signed ORBI APKs (Android 8.0 → 17+)
     runs-on: ubuntu-latest
 
     steps:
@@ -93,6 +96,38 @@ jobs:
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: warn
 
+      - name: Publish Signed APK to GitHub Releases (for In-App Updater)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          RELEASE_APK="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$RELEASE_APK" ]; then
+            echo "ERROR: Signed release APK not found at $RELEASE_APK — refusing to publish unsigned APK."
+            exit 1
+          fi
+          VER_CODE="$(grep -E '^\s*versionCode\s*=' app/build.gradle.kts | head -n1 | grep -oE '[0-9]+')"
+          VER_NAME="$(grep -E '^\s*versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
+          TAG="v${VER_NAME}"
+          VERSIONED_NAME="ORBI-v${VER_NAME}.apk"
+          cp "$RELEASE_APK" "$VERSIONED_NAME"
+          cp "$RELEASE_APK" "ORBI.apk"
+          printf '%s\n' \
+            "<!-- orbi-version-code:${VER_CODE} -->" \
+            "• New \"Orbi Classic\" lightweight preset: pure procedural 3D floating sphere (zero PNG/WebP, zero clutter/text)" \
+            "• Auto 24-hour gradient backdrop & sleep-wake routine + 5–10s expressions + periodic chai & munching moods" \
+            "• Smooth tap/drag gaze tracking + direct sphere tap bounce/spin (60–120Hz smooth, silent on home screen)" \
+            "• Automatic GitHub Releases fallback in OrbiUpdater so future updates arrive directly inside the app" \
+            "• Existing Garbhagriha temple scene, 9 deities, and all other presets remain 100% preserved" \
+            > release_notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$VERSIONED_NAME" "ORBI.apk" --clobber
+            gh release edit "$TAG" --title "ORBI v${VER_NAME}" --notes-file release_notes.md --latest
+          else
+            gh release create "$TAG" "$VERSIONED_NAME" "ORBI.apk" --title "ORBI v${VER_NAME}" --notes-file release_notes.md --latest
+          fi
+          echo "Published release ${TAG} with ${VERSIONED_NAME} and ORBI.apk!"
+
   web_pwa:
     name: Package Web App / PWA (PC, Laptop, Tablet)
     runs-on: ubuntu-latest
@@ -102,11 +137,11 @@ jobs:
 
       - name: Zip web app bundle
         run: |
-          cd web && zip -r ../ORBI-v5.0.0-Web-PC-Tablet-PWA.zip .
+          cd web && zip -r ../ORBI-Web-PC-Tablet-PWA.zip .
 
       - name: Upload Web PWA Bundle
         uses: actions/upload-artifact@v4
         with:
           name: ORBI-Web-PC-Tablet-PWA
-          path: ORBI-v5.0.0-Web-PC-Tablet-PWA.zip
+          path: ORBI-Web-PC-Tablet-PWA.zip
           if-no-files-found: error

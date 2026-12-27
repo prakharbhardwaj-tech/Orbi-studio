@@ -21,7 +21,10 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.random.Random
 
-class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
+class OrbiRenderer(
+    private val audioEngine: OrbiAudioEngine,
+    private val isPreview: Boolean = false
+) {
 
     private data class Star(
         val x: Float,
@@ -120,6 +123,7 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
     private val worldCache = OrbiWorldCache()
     private val creatureRenderer = OrbiCreatureRenderer()
     private val templeScene = OrbiTempleScene()
+    private val classicScene = OrbiClassicScene()
 
     var templeImageDir: java.io.File?
         get() = templeScene.imageDir
@@ -132,11 +136,15 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
     private val isTemple: Boolean
         get() = worldTheme == "temple"
 
+    private val isClassicOrb: Boolean
+        get() = worldTheme == "classic_orb"
+
     var onMusicPillActivated: ((newMode: String) -> Unit)? = null
 
     // Config state
     @Volatile private var petType = "orbi"
     @Volatile private var worldTheme = "auto"
+    @Volatile private var classicPreviewAudio = false
     @Volatile private var gender = "neutral"
     @Volatile private var vibe = "cute"
     @Volatile private var skin = "natural"
@@ -456,8 +464,10 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
             enableMeetups = obj.optBoolean("enableMeetups", true)
             ecoMode = obj.optString("ecoMode", "auto")
             OrbiPerformanceProfile.setUserPreference(ecoMode)
+            classicPreviewAudio = obj.optBoolean("classicPreviewAudio", false)
 
             templeScene.applyConfig(obj)
+            classicScene.applyConfig(obj)
 
             syncResolvedAudio()
             lastActivityElapsedMs = SystemClock.elapsedRealtime()
@@ -518,6 +528,18 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
     }
 
     private fun syncResolvedAudio() {
+        // Strict Audio Rule for Orbi Classic:
+        // Home-screen live wallpaper NEVER auto-plays audio. Only manual preview toggle works inside the app.
+        if (isClassicOrb) {
+            if (isPreview && classicPreviewAudio) {
+                val mode = if (musicMode == "off" || musicMode == "auto") "lofi" else musicMode
+                val vol = if (musicVolume > 0.05f) musicVolume else 0.35f
+                audioEngine.syncAmbient(mode, vol, isVisible)
+            } else {
+                audioEngine.stopAmbient()
+            }
+            return
+        }
         // Temple aarti bells/shankh only when the user has allowed it
         if (isTemple && templeScene.wantsAartiSound()) {
             val vol = if (musicVolume > 0.05f) musicVolume else 0.45f
@@ -542,6 +564,7 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
             lastFrameNanos = System.nanoTime()
             lastActivityElapsedMs = SystemClock.elapsedRealtime()
             templeScene.onShown()
+            classicScene.onShown()
             syncResolvedAudio()
         } else {
             audioEngine.stopAmbient()
@@ -568,6 +591,7 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
      * Keeps phones & tablets (Android 8–17+) super cool, responsive, and battery-friendly.
      */
     fun getTargetFrameIntervalMs(): Long {
+        if (isClassicOrb) return classicScene.frameIntervalMs()
         if (isTemple) return templeScene.frameIntervalMs()
         val sleeping = isCurrentlySleeping() && spinTimer <= 0f && abs(orbiVy) < 1f
         val activeRecently = (SystemClock.elapsedRealtime() - lastActivityElapsedMs) < 3000L
@@ -585,6 +609,10 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
     }
 
     fun triggerFriendMeetup() {
+        if (isClassicOrb) {
+            classicScene.quickAction("munch")
+            return
+        }
         if (isTemple) {
             templeScene.quickAction("love")
             return
@@ -607,6 +635,10 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
     }
 
     fun triggerDemoTrick() {
+        if (isClassicOrb) {
+            classicScene.quickAction("bounce")
+            return
+        }
         if (isTemple) {
             templeScene.quickAction("happy")
             templeScene.quickAction("flip")
@@ -625,6 +657,10 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
     }
 
     fun triggerQuickMood(action: String) {
+        if (isClassicOrb) {
+            classicScene.quickAction(action)
+            return
+        }
         if (isTemple) {
             templeScene.quickAction(action)
             return
@@ -670,6 +706,11 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
     }
 
     fun onPointerDown(x: Float, y: Float) {
+        if (isClassicOrb) {
+            lastActivityElapsedMs = SystemClock.elapsedRealtime()
+            classicScene.onPointerDown(x, y)
+            return
+        }
         if (isTemple) {
             lastActivityElapsedMs = SystemClock.elapsedRealtime()
             templeScene.onTap(x, y)
@@ -758,6 +799,11 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
     }
 
     fun onPointerMove(x: Float, y: Float) {
+        if (isClassicOrb) {
+            lastActivityElapsedMs = SystemClock.elapsedRealtime()
+            classicScene.onPointerMove(x, y)
+            return
+        }
         if (isTemple) return
         lastActivityElapsedMs = SystemClock.elapsedRealtime()
         lookAtPoint(x, y, 1.4f)
@@ -787,6 +833,11 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
     }
 
     fun onPointerUp() {
+        if (isClassicOrb) {
+            isPointerDown = false
+            classicScene.onPointerUp()
+            return
+        }
         isPointerDown = false
         targetTiltDeg = 0f
     }
@@ -960,6 +1011,14 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
         // Clamp dt strictly <= 0.033f so waking from sleep or frame skip NEVER snaps physics!
         val dt = rawDt.coerceIn(0.001f, 0.033f)
         val t = (frameTimeNanos / 1_000_000_000.0).toFloat()
+
+        if (isClassicOrb) {
+            // Allow wider dt clamp (<= 0.08s) so calm sleep breathing stays real-time at ~10 FPS
+            val classicDt = rawDt.coerceIn(0.001f, 0.08f)
+            classicScene.render(canvas, W, H, t, classicDt)
+            resetPaintStates()
+            return
+        }
 
         if (isTemple) {
             // Temple idles at low FPS, so it needs a wider dt clamp to keep real-time speed

@@ -56,6 +56,7 @@ class MainActivity : AppCompatActivity() {
 
     private val worldOptions = listOf(
         "auto" to "✨ Auto (Smart)",
+        "classic_orb" to "🟡 Orbi Classic",
         "garden" to "🌿 Garden Park",
         "city" to "🏙️ 3D City",
         "beach" to "🏖️ Summer Beach",
@@ -344,10 +345,16 @@ class MainActivity : AppCompatActivity() {
         val effCond = if (wOv == "live") currentWeather.condition else wOv
         val emoji = OrbiWeatherEngine.conditionEmoji(effCond)
         val tempTxt = if (wOv == "live" && currentWeather.isLiveFetch) " ${currentWeather.tempC.toInt()}°C" else ""
-        val inTemple = config.optString("worldTheme", "auto") == "temple"
+        val world = config.optString("worldTheme", "auto")
+        val inTemple = world == "temple"
+        val inClassicOrb = world == "classic_orb"
         val deityKey = config.optString("templeDeity", "ganesh")
         val deityLabel = deityOptions.firstOrNull { it.first == deityKey }?.second ?: "Mandir"
-        tvLiveStatus.text = if (inTemple) "🛕 $deityLabel • $emoji$tempTxt" else "$petLabel • $emoji$tempTxt"
+        tvLiveStatus.text = when {
+            inClassicOrb -> "🟡 Orbi Classic • Zero Clutter"
+            inTemple -> "🛕 $deityLabel • $emoji$tempTxt"
+            else -> "$petLabel • $emoji$tempTxt"
+        }
 
         val sOv = config.optString("seasonOverride", "auto")
         val effSeason = if (sOv == "auto") currentWeather.season else sOv
@@ -603,7 +610,11 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnPreviewCycle).setOnClickListener { bounceTap(it); previewStage.triggerDemoTrick() }
 
         findViewById<View>(R.id.btnMoodHappy).setOnClickListener { bounceTap(it); previewStage.triggerQuickMood("happy") }
-        findViewById<View>(R.id.btnMoodLove).setOnClickListener { bounceTap(it); previewStage.triggerQuickMood("love") }
+        findViewById<View>(R.id.btnMoodLove).setOnClickListener {
+            bounceTap(it)
+            val action = if (config.optString("worldTheme", "auto") == "classic_orb") "chai" else "love"
+            previewStage.triggerQuickMood(action)
+        }
         findViewById<View>(R.id.btnMoodFlip).setOnClickListener { bounceTap(it); previewStage.triggerQuickMood("flip") }
         findViewById<View>(R.id.btnMoodSleep).setOnClickListener { bounceTap(it); previewStage.triggerQuickMood("sleep") }
         findViewById<View>(R.id.btnMoodFriend).setOnClickListener { bounceTap(it); previewStage.triggerFriendMeetup() }
@@ -612,6 +623,15 @@ class MainActivity : AppCompatActivity() {
             updateConfig("worldTheme", it)
             refreshTempleVisibility()
             refreshBadges()
+        }
+
+        val switchClassicPreviewAudio = findViewById<SwitchMaterial>(R.id.switchClassicPreviewAudio)
+        switchClassicPreviewAudio.isChecked = config.optBoolean("classicPreviewAudio", false)
+        switchClassicPreviewAudio.setOnCheckedChangeListener { _, checked ->
+            updateConfig("classicPreviewAudio", checked)
+            if (checked) {
+                Toast.makeText(this, "Preview sound ON — Home screen wallpaper hamesha silent rahega.", Toast.LENGTH_SHORT).show()
+            }
         }
 
         populateChips(findViewById(R.id.chipGroupRoutine), routineOptions, config.optString("routineOverride", "auto")) {
@@ -842,17 +862,47 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshTempleVisibility() {
-        val inTemple = config.optString("worldTheme", "auto") == "temple"
+        val world = config.optString("worldTheme", "auto")
+        val inTemple = world == "temple"
+        val inClassicOrb = world == "classic_orb"
         findViewById<View>(R.id.cardTemple).visibility = if (inTemple) View.VISIBLE else View.GONE
-        findViewById<View>(R.id.cardRoutine).visibility = if (inTemple) View.GONE else View.VISIBLE
-        findViewById<TextView>(R.id.tvPreviewHint).text =
-            if (inTemple) "Tap Deity, Bell & Diya" else "Tap Eyes • 2× Flip"
-        findViewById<TextView>(R.id.btnPreviewCycle).text = if (inTemple) "🌸 Pushpa Varsha" else "🎭 Test Trick"
-        findViewById<TextView>(R.id.btnMoodHappy).text = if (inTemple) "🌸 Pushpa" else "😊 Happy"
-        findViewById<TextView>(R.id.btnMoodLove).text = if (inTemple) "🪔 Deep" else "💖 Love"
-        findViewById<TextView>(R.id.btnMoodFlip).text = if (inTemple) "🔔 Ghanti" else "🤸 Flip"
-        findViewById<TextView>(R.id.btnMoodSleep).text = if (inTemple) "🌙 Parda" else "😴 Sleep"
-        findViewById<TextView>(R.id.btnMoodFriend).text = if (inTemple) "🙏 Aarti" else "👋 Friend"
+        findViewById<View>(R.id.cardOrbiClassic).visibility = if (inClassicOrb) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.cardRoutine).visibility = if (inTemple || inClassicOrb) View.GONE else View.VISIBLE
+        findViewById<TextView>(R.id.tvPreviewHint).text = when {
+            inClassicOrb -> "Tap & Drag Gaze • 2× Bounce"
+            inTemple -> "Tap Deity, Bell & Diya"
+            else -> "Tap Eyes • 2× Flip"
+        }
+        findViewById<TextView>(R.id.btnPreviewCycle).text = when {
+            inClassicOrb -> "✨ Bounce"
+            inTemple -> "🌸 Pushpa Varsha"
+            else -> "🎭 Test Trick"
+        }
+        findViewById<TextView>(R.id.btnMoodHappy).text = when {
+            inClassicOrb -> "😊 Smile"
+            inTemple -> "🌸 Pushpa"
+            else -> "😊 Happy"
+        }
+        findViewById<TextView>(R.id.btnMoodLove).text = when {
+            inClassicOrb -> "☕ Chai"
+            inTemple -> "🪔 Deep"
+            else -> "💖 Love"
+        }
+        findViewById<TextView>(R.id.btnMoodFlip).text = when {
+            inClassicOrb -> "🔄 Spin"
+            inTemple -> "🔔 Ghanti"
+            else -> "🤸 Flip"
+        }
+        findViewById<TextView>(R.id.btnMoodSleep).text = when {
+            inClassicOrb -> "😴 Sleep"
+            inTemple -> "🌙 Parda"
+            else -> "😴 Sleep"
+        }
+        findViewById<TextView>(R.id.btnMoodFriend).text = when {
+            inClassicOrb -> "🍪 Munch"
+            inTemple -> "🙏 Aarti"
+            else -> "👋 Friend"
+        }
     }
 
     /** Copies the chosen image into private storage, downscaled safely on Android 8.0 → 17+. */

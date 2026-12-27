@@ -11,6 +11,7 @@ object OrbiConfig {
     const val KEY_WEATHER_CACHE_JSON = "weather_cache_json"
 
     const val LIVE_CLOUD_URL = "https://orbi-studio.prakharbhardwajboss.workers.dev"
+    const val GITHUB_LATEST_RELEASE_API = "https://api.github.com/repos/prakharbhardwaj-tech/Orbi-studio/releases/latest"
 
     fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -69,7 +70,8 @@ object OrbiConfig {
     fun defaultJson(): JSONObject = JSONObject().apply {
         put("petCategory", "animals")
         put("petType", "orbi")
-        put("worldTheme", "auto")        // auto | city | garden | beach | ocean | temple
+        put("worldTheme", "auto")        // auto | city | garden | beach | ocean | temple | classic_orb
+        put("classicPreviewAudio", false) // Manual preview-only sound toggle for Orbi Classic (never auto-plays on home screen!)
         put("gender", "neutral")
         put("vibe", "cute")
         put("skin", "natural")

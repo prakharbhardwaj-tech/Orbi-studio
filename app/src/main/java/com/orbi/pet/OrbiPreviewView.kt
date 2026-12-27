@@ -13,7 +13,7 @@ class OrbiPreviewView @JvmOverloads constructor(
 ) : View(context, attrs) {
 
     private val audioEngine = OrbiAudioEngine()
-    private val renderer = OrbiRenderer(audioEngine)
+    private val renderer = OrbiRenderer(audioEngine, isPreview = true)
     private var isActive = true
 
     var onMusicPillActivated: ((String) -> Unit)? = null

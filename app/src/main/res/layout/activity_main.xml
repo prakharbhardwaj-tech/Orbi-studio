@@ -57,7 +57,7 @@
                         android:layout_height="wrap_content"
                         android:paddingHorizontal="8dp"
                         android:paddingVertical="2dp"
-                        android:text="v5.0.0"
+                        android:text="v5.1.0"
                         android:textColor="#7DD3FC"
                         android:textSize="11sp"
                         android:textStyle="bold" />
@@ -681,6 +681,43 @@
                         android:textColor="#FFD43B"
                         android:textSize="12sp"
                         app:strokeColor="#355194" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/cardOrbiClassic"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="14dp"
+                    android:background="@drawable/bg_glass_card"
+                    android:orientation="vertical"
+                    android:padding="16dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="🟡 Orbi Classic — Pure Minimal Sphere"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:lineSpacingExtra="2dp"
+                        android:text="• Zero clutter home screen: koi clock, text, buttons ya animal/temple backdrop nahi.\n• 100% real-time procedural 3D sphere (zero PNG/WebP) with soft glow.\n• Auto day-night routine: raat ko closed eyes &amp; soft breathing, subah wake-up, din mein active.\n• Har 5–10s mein expressions (blink, smile, tilt, yawn) + periodic ☕ chai &amp; 🍪 munch.\n• Kahin bhi tap/drag karein: gaze follow + direct sphere tap bounce!\n• 60–120Hz smooth; invisible/screen off par paused."
+                        android:textColor="#CBD5E1"
+                        android:textSize="12sp" />
+
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/switchClassicPreviewAudio"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:checked="false"
+                        android:text="🔇 App Preview Sound (Home screen ALWAYS silent)"
+                        android:textColor="#FDE68A" />
                 </LinearLayout>
 
                 <LinearLayout
