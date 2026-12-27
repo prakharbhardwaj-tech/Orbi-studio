@@ -57,7 +57,7 @@
                         android:layout_height="wrap_content"
                         android:paddingHorizontal="8dp"
                         android:paddingVertical="2dp"
-                        android:text="v4.5.0"
+                        android:text="v5.0.0"
                         android:textColor="#7DD3FC"
                         android:textSize="11sp"
                         android:textStyle="bold" />
@@ -67,7 +67,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="3D World + Devotion Mandir • Android 10+"
+                android:text="Living Mandir + Daily Companion • Android 8–17+"
                 android:textColor="#9BB0DA"
                 android:textSize="11sp" />
         </LinearLayout>
@@ -403,7 +403,26 @@
                     android:paddingVertical="7dp"
                     android:text="😴 Sleep"
                     android:textColor="#A5B4FC"
-                    android:textSize="12sp"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <View
+                    android:layout_width="1dp"
+                    android:layout_height="18dp"
+                    android:background="#283C6E" />
+
+                <TextView
+                    android:id="@+id/btnMoodFriend"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingVertical="7dp"
+                    android:text="👋 Friend"
+                    android:textColor="#6EE7B7"
+                    android:textSize="11sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -662,6 +681,57 @@
                         android:textColor="#FFD43B"
                         android:textSize="12sp"
                         app:strokeColor="#355194" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/cardRoutine"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="14dp"
+                    android:background="@drawable/bg_glass_card"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="⏰ Daily Life Routine &amp; Friends"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="Subah chai, exercise, dopahar lunch, playtime, shaam ki chai aur garden stroll — live clock ya test preview!"
+                        android:textColor="#94A3B8"
+                        android:textSize="11sp" />
+
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/chipGroupRoutine"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        app:selectionRequired="true"
+                        app:singleSelection="true" />
+
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/switchEnableMeetups"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:checked="true"
+                        android:text="👋 Friend Meetups (doosra pet aakar milega)"
+                        android:textColor="#E2E8F0" />
+
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/switchAutoGarden"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:checked="true"
+                        android:text="🌿 Auto Visit Garden on Walks &amp; Exercise"
+                        android:textColor="#E2E8F0" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -1121,6 +1191,41 @@
                         android:progress="6"
                         android:progressTint="#38BDF8"
                         android:thumbTint="#38BDF8" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="14dp"
+                    android:background="@drawable/bg_glass_card"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="🔋 Battery &amp; Thermal Protection"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvEcoSummary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="Device Mode: Auto Cool"
+                        android:textColor="#6EE7B7"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/chipGroupEcoMode"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        app:selectionRequired="true"
+                        app:singleSelection="true" />
                 </LinearLayout>
             </LinearLayout>
 

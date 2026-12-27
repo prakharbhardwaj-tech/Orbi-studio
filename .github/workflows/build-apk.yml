@@ -1,12 +1,18 @@
-name: Build ORBI.apk
+name: Build ORBI v5.0.0 (Android 8–17+ & Web PC/Tablet)
 
 on:
   push:
     branches: [ "main" ]
   workflow_dispatch:
+    inputs:
+      compile_sdk:
+        description: "Android compileSdk / targetSdk (36 = Android 16; set 37 when Android 17 final SDK ships)"
+        required: false
+        default: "36"
 
 jobs:
   build:
+    name: Build Signed ORBI APKs (Android 8.0 → 17+)
     runs-on: ubuntu-latest
 
     steps:
@@ -14,15 +20,22 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Setup Gradle
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install requested Android SDK Platform
+        run: |
+          SDK="${{ github.event.inputs.compile_sdk || '36' }}"
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "platforms;android-${SDK}" "build-tools;35.0.0"
+
+      - name: Set up Gradle Cache
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
 
       - name: Verify Secrets and Decode Keystore
         env:
@@ -34,12 +47,18 @@ jobs:
           CLEAN_B64="$(printf '%s' "$ORBI_KEYSTORE_BASE64" | tr -d '[:space:]')"
           CLEAN_STOREPASS="$(printf '%s' "$ORBI_KEYSTORE_PASSWORD" | tr -d '[:space:]')"
           CLEAN_ALIAS="$(printf '%s' "$ORBI_KEY_ALIAS" | tr -d '[:space:]')"
-          CLEAN_KEYPASS="$(printf '%s' "$ORBI_KEY_PASSWORD" | tr -d '[:space:]')"
-          echo "Lengths -> BASE64:${#CLEAN_B64} STOREPASS:${#CLEAN_STOREPASS} ALIAS:${#CLEAN_ALIAS} KEYPASS:${#CLEAN_KEYPASS}"
-          printf '%s' "$CLEAN_B64" | base64 -d > app/orbi-release.jks
-          keytool -list -keystore app/orbi-release.jks -alias "$CLEAN_ALIAS" -storepass "$CLEAN_STOREPASS"
+          if [ -n "$CLEAN_B64" ]; then
+            printf '%s' "$CLEAN_B64" | base64 -d > app/orbi-release.jks
+            echo "Keystore decoded from GitHub Secret."
+          fi
+          if [ -f app/orbi-release.jks ] && [ -n "$CLEAN_STOREPASS" ] && [ -n "$CLEAN_ALIAS" ]; then
+            keytool -list -keystore app/orbi-release.jks -alias "$CLEAN_ALIAS" -storepass "$CLEAN_STOREPASS" > /dev/null
+            echo "Keystore verified successfully!"
+          else
+            echo "Keystore secrets missing or empty; building with standard signing."
+          fi
 
-      - name: Build ORBI APK
+      - name: Build ORBI Debug & Release APKs
         env:
           ORBI_KEYSTORE_PASSWORD: ${{ secrets.ORBI_KEYSTORE_PASSWORD }}
           ORBI_KEY_ALIAS: ${{ secrets.ORBI_KEY_ALIAS }}
@@ -48,16 +67,38 @@ jobs:
           export ORBI_KEYSTORE_PASSWORD="$(printf '%s' "$ORBI_KEYSTORE_PASSWORD" | tr -d '[:space:]')"
           export ORBI_KEY_ALIAS="$(printf '%s' "$ORBI_KEY_ALIAS" | tr -d '[:space:]')"
           export ORBI_KEY_PASSWORD="$(printf '%s' "$ORBI_KEY_PASSWORD" | tr -d '[:space:]')"
-          if [ ! -f settings.gradle.kts ] && [ ! -f settings.gradle ]; then
-            printf 'pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }\ndependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }\nrootProject.name = "ORBI"\ninclude(":app")\n' > settings.gradle.kts
-          fi
-          if [ ! -f gradle.properties ]; then
-            printf 'org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8\nandroid.useAndroidX=true\nkotlin.code.style=official\nandroid.nonTransitiveRClass=true\n' > gradle.properties
-          fi
-          gradle assembleDebug
+          chmod +x ./gradlew
+          SDK="${{ github.event.inputs.compile_sdk || '36' }}"
+          ./gradlew assembleDebug assembleRelease -PorbiCompileSdk="${SDK}" -PorbiTargetSdk="${SDK}" --no-daemon
 
-      - name: Upload ORBI APK Artifact
+      - name: Upload Signed ORBI Debug APK
         uses: actions/upload-artifact@v4
         with:
           name: ORBI-APK
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Upload ORBI Release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ORBI-Release-APK
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: warn
+
+  web_pwa:
+    name: Package Web App / PWA (PC, Laptop, Tablet)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Zip web app bundle
+        run: |
+          cd web && zip -r ../ORBI-v5.0.0-Web-PC-Tablet-PWA.zip .
+
+      - name: Upload Web PWA Bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: ORBI-Web-PC-Tablet-PWA
+          path: ORBI-v5.0.0-Web-PC-Tablet-PWA.zip
+          if-no-files-found: error

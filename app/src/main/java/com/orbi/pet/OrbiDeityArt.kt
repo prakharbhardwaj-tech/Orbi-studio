@@ -74,11 +74,123 @@ class OrbiDeityArt {
         drawFrontArms(c, id, s)
     }
 
+    /** Cached torso/legs/back-arms/front-arms layer (excludes head & dynamic blessing palm so they animate live!). */
+    fun drawFigureBodyOnly(c: Canvas, id: String) {
+        val s = styleOf(id)
+        drawBackArms(c, id, s)
+        drawHairBack(c, id)
+        drawTorso(c, id, s)
+        drawLegs(c, s)
+        drawNecklaces(c, id)
+        drawFrontArms(c, id, s)
+    }
+
+    /** Cached head + crown layer without baked eyes so pupils track touches & blink naturally! */
+    fun drawHeadNoEyes(c: Canvas, id: String) {
+        val s = styleOf(id)
+        when (id) {
+            "ganesh" -> drawGaneshHead(c, s, closed = false, withModak = true, drawEyes = false)
+            "hanuman" -> drawHanumanHead(c, s, closed = false, drawEyes = false)
+            else -> drawFace(c, id, s, closed = false, drawEyes = false)
+        }
+        drawCrown(c, id)
+    }
+
+    /** Returns the blessing palm anchor in deity local art coordinates, or null for flute/veena/lotus poses. */
+    fun blessingPalmAnchor(id: String): Pair<Float, Float>? = when (id) {
+        "ganesh" -> 196f to -430f
+        "shiv" -> 205f to -432f
+        "ram" -> 205f to -432f
+        "durga" -> 188f to -420f
+        "lakshmi" -> 190f to -420f
+        "hanuman" -> 200f to -437f
+        else -> null
+    }
+
+    /** Draws smooth, respectful live gaze eyes & serene blinking directly over the cached head bitmap. */
+    fun drawLiveEyes(
+        c: Canvas,
+        id: String,
+        lookX: Float,
+        lookY: Float,
+        closed: Boolean,
+        blessingPulse: Float
+    ) {
+        val s = styleOf(id)
+        val ey = if (id == "ganesh") -690f else -680f
+        val spread = if (id == "ganesh") 56f else if (id == "hanuman") 44f else 45f
+        val ew = if (id == "ganesh" || id == "hanuman") 24f else 27f
+        val gx = lookX.coerceIn(-1f, 1f) * 8.5f
+        val gy = lookY.coerceIn(-1f, 1f) * 4.5f
+
+        for (side in intArrayOf(-1, 1)) {
+            val ex = side * spread
+            if (closed) {
+                curve(c, ex - ew, ey - 2f, ex, ey + 14f, ex + ew, ey - 2f, ink, 6.2f)
+                // Gentle serenity lash line
+                if (blessingPulse > 0.25f) {
+                    curve(c, ex - ew * 0.7f, ey + 5f, ex, ey + 18f, ex + ew * 0.7f, ey + 5f, goldLight, 2.5f)
+                }
+            } else {
+                path.reset()
+                path.moveTo(ex - ew, ey + 2f)
+                path.quadTo(ex, ey - ew * 0.82f, ex + ew, ey - 2f)
+                path.quadTo(ex, ey + ew * 0.56f, ex - ew, ey + 2f)
+                path.close()
+                filled(c, white, 0)
+                // Smooth tracking iris & specular spark
+                dot(c, ex + gx, ey - 1f + gy, ew * 0.36f, 0xFF2A1610.toInt())
+                dot(c, ex + gx + ew * 0.12f, ey - ew * 0.14f + gy, ew * 0.11f, white)
+                curve(c, ex - ew - 6f, ey + 5f, ex, ey - ew * 0.92f, ex + ew + 8f, ey - 6f, ink, 7f)
+            }
+        }
+        // Subtle smile highlight glow when pleased
+        if (blessingPulse > 0.1f && id != "ganesh" && id != "hanuman") {
+            val a = (blessingPulse.coerceIn(0f, 1f) * 70f).toInt()
+            oval(c, -62f - 22f, -650f, -62f + 22f, -624f, android.graphics.Color.argb(a, 255, 196, 120))
+            oval(c, 62f - 22f, -650f, 62f + 22f, -624f, android.graphics.Color.argb(a, 255, 196, 120))
+        }
+        // Gentle sacred tilak shimmer during aarti/blessing for Shiv Ji (third eye aura)
+        if (id == "shiv" && blessingPulse > 0.08f) {
+            val a = (blessingPulse.coerceIn(0f, 1f) * 165f).toInt()
+            dot(c, 0f, -737f, 18f + blessingPulse * 14f, android.graphics.Color.argb(a / 2, 255, 224, 130))
+            dot(c, 0f, -737f, 7f + blessingPulse * 3f, android.graphics.Color.argb(a, 255, 248, 220))
+        }
+        // Tiny warm gold gleam on Ganesh Ji's modak on blessing
+        if (id == "ganesh" && blessingPulse > 0.08f) {
+            val a = (blessingPulse.coerceIn(0f, 1f) * 140f).toInt()
+            dot(c, -76f, -492f, 22f + blessingPulse * 18f, android.graphics.Color.argb(a / 2, 255, 220, 110))
+        }
+        // Suppress unused warning cleanly
+        @Suppress("UNUSED_VARIABLE")
+        val unusedSkin = s.skin
+    }
+
+    /** Soft animated aura & gentle lift over the raised abhaya mudra palm. */
+    fun drawDynamicBlessingGlow(c: Canvas, id: String, pulse: Float, liftPx: Float) {
+        if (pulse <= 0.02f) return
+        val anchor = blessingPalmAnchor(id) ?: (0f to -450f)
+        val x = anchor.first
+        val y = anchor.second - liftPx
+        val p = pulse.coerceIn(0f, 1f)
+        val s = styleOf(id)
+        if (blessingPalmAnchor(id) != null && liftPx > 1f) {
+            c.save()
+            c.translate(0f, -liftPx * 0.45f)
+            blessingPalm(c, s, x, anchor.second)
+            c.restore()
+        }
+        val aOuter = (p * 95f).toInt()
+        val aRing = (p * 170f).toInt()
+        dot(c, x, y - 10f, 38f + (1f - p) * 95f, android.graphics.Color.argb(aOuter / 2, 255, 224, 130))
+        c.drawCircle(x, y - 10f, 24f + (1f - p) * 85f, stroke(android.graphics.Color.argb(aRing, 255, 240, 170), 4.5f))
+    }
+
     private fun drawHead(c: Canvas, id: String, s: Style, closed: Boolean, withModak: Boolean) {
         when (id) {
-            "ganesh" -> drawGaneshHead(c, s, closed, withModak)
-            "hanuman" -> drawHanumanHead(c, s, closed)
-            else -> drawFace(c, id, s, closed)
+            "ganesh" -> drawGaneshHead(c, s, closed, withModak, drawEyes = true)
+            "hanuman" -> drawHanumanHead(c, s, closed, drawEyes = true)
+            else -> drawFace(c, id, s, closed, drawEyes = true)
         }
     }
 
@@ -610,7 +722,7 @@ class OrbiDeityArt {
         curve(c, x - w - 6f, y + 5f, x, y - w * 0.92f, x + w + 8f, y - 6f, ink, 7f)
     }
 
-    private fun drawFace(c: Canvas, id: String, s: Style, closed: Boolean) {
+    private fun drawFace(c: Canvas, id: String, s: Style, closed: Boolean, drawEyes: Boolean = true) {
         fill.color = s.shade
         c.drawRect(-40f, -620f, 40f, -575f, fill)
         // ears + earrings
@@ -630,7 +742,7 @@ class OrbiDeityArt {
 
         for (side in intArrayOf(-1, 1)) {
             curve(c, side * 16f, -704f, side * 48f, -724f, side * 82f, -704f, 0xFF4A2A1C.toInt(), 6f)
-            eye(c, side * 45f, -680f, 27f, closed)
+            if (drawEyes) eye(c, side * 45f, -680f, 27f, closed)
             oval(c, side * 62f - 20f, -650f, side * 62f + 20f, -626f, 0x22E8416B)
         }
         curve(c, -3f, -682f, -10f, -650f, -13f, -640f, s.shade, 5f)
@@ -664,7 +776,7 @@ class OrbiDeityArt {
         }
     }
 
-    private fun drawGaneshHead(c: Canvas, s: Style, closed: Boolean, withModak: Boolean) {
+    private fun drawGaneshHead(c: Canvas, s: Style, closed: Boolean, withModak: Boolean, drawEyes: Boolean = true) {
         for (side in intArrayOf(-1, 1)) {
             path.reset()
             path.moveTo(side * 70f, -735f)
@@ -698,14 +810,14 @@ class OrbiDeityArt {
 
         for (side in intArrayOf(-1, 1)) {
             curve(c, side * 30f, -714f, side * 54f, -732f, side * 82f, -712f, 0xFF7A3E28.toInt(), 6f)
-            eye(c, side * 56f, -690f, 24f, closed)
+            if (drawEyes) eye(c, side * 56f, -690f, 24f, closed)
         }
         curve(c, -26f, -762f, -20f, -716f, 0f, -712f, goldLight, 8f)
         curve(c, 26f, -762f, 20f, -716f, 0f, -712f, goldLight, 8f)
         segment(c, 0f, -760f, 0f, -718f, red, 9f)
     }
 
-    private fun drawHanumanHead(c: Canvas, s: Style, closed: Boolean) {
+    private fun drawHanumanHead(c: Canvas, s: Style, closed: Boolean, drawEyes: Boolean = true) {
         for (side in intArrayOf(-1, 1)) {
             oval(c, side * 118f - 34f, -715f, side * 118f + 34f, -642f, s.skin)
             dot(c, side * 118f, -678f, 16f, s.shade)
@@ -723,7 +835,7 @@ class OrbiDeityArt {
         filled(c, 0xFFF9C9A2.toInt(), s.shade)
         for (side in intArrayOf(-1, 1)) {
             curve(c, side * 16f, -702f, side * 46f, -720f, side * 76f, -702f, 0xFF6A2E12.toInt(), 7f)
-            eye(c, side * 44f, -680f, 24f, closed)
+            if (drawEyes) eye(c, side * 44f, -680f, 24f, closed)
         }
         dot(c, -9f, -642f, 5f, s.shade)
         dot(c, 9f, -642f, 5f, s.shade)

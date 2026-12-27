@@ -159,7 +159,11 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
     @Volatile private var weatherOverride = "live"
     @Volatile private var seasonOverride = "auto"
     @Volatile private var autoSummerBeach = true
+    @Volatile private var autoGardenRoutine = true
     @Volatile private var weatherAudioNudge = true
+    @Volatile private var routineOverride = "auto"
+    @Volatile private var enableMeetups = true
+    @Volatile private var ecoMode = "auto"
 
     @Volatile private var liveWeather = OrbiWeatherEngine.WeatherState(
         condition = "sunny",
@@ -171,6 +175,23 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
         updatedAtMs = 0L,
         isLiveFetch = false
     )
+
+    // Daily routine tracking & subtle auto-fade badge
+    private var activeActivity = OrbiRoutineEngine.Activity.GARDEN_WALK
+    private var activityCheckTimer = 0f
+    private var routineToast = ""
+    private var routineToastTimer = 0f
+
+    // Friendly visitor meetup state machine (0=none, 1=approaching, 2=greeting, 3=leaving)
+    private var meetupState = 0
+    private var meetupCooldown = 14f
+    private var meetupTimer = 0f
+    private var meetupPetType = "cat"
+    private var meetupFromLeft = true
+    private var meetupX = -0.15f
+    private var meetupWalkPhase = 0f
+    private var meetupEmote = "👋"
+    private var meetupCount = 0
 
     // Motion state (calm, silky, zero-jitter!)
     private var widthPx = 0f
@@ -415,7 +436,26 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
             }
             seasonOverride = obj.optString("seasonOverride", "auto")
             autoSummerBeach = obj.optBoolean("autoSummerBeach", true)
+            autoGardenRoutine = obj.optBoolean("autoGardenRoutine", true)
             weatherAudioNudge = obj.optBoolean("weatherAudioNudge", true)
+            val prevRoutine = routineOverride
+            routineOverride = obj.optString("routineOverride", "auto")
+            if (prevRoutine != routineOverride) {
+                activityCheckTimer = 0f
+                val act = OrbiRoutineEngine.resolve(routineOverride, sleepHour, wakeHour)
+                activeActivity = act
+                routineToast = act.badge
+                routineToastTimer = 3.0f
+                if (act == OrbiRoutineEngine.Activity.SLEEP) {
+                    previewSleepTimer = 24f
+                } else {
+                    previewSleepTimer = 0f
+                    wakeOverrideTimer = 60f
+                }
+            }
+            enableMeetups = obj.optBoolean("enableMeetups", true)
+            ecoMode = obj.optString("ecoMode", "auto")
+            OrbiPerformanceProfile.setUserPreference(ecoMode)
 
             templeScene.applyConfig(obj)
 
@@ -446,12 +486,13 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
         return when (worldTheme) {
             "ocean" -> "ocean"
             "beach" -> "beach"
+            "garden" -> "garden"
             "city" -> "city"
             else -> {
-                if (autoSummerBeach && season == "summer" && (weather == "sunny" || weather == "cloudy")) {
-                    "beach"
-                } else {
-                    "city"
+                when {
+                    autoGardenRoutine && activeActivity.prefersGarden && weather != "storm" -> "garden"
+                    autoSummerBeach && season == "summer" && (weather == "sunny" || weather == "cloudy") -> "beach"
+                    else -> "city"
                 }
             }
         }
@@ -460,12 +501,19 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
     private fun resolveSkyKey(worldKey: String): String {
         if (worldKey == "ocean") return "ocean"
         if (skyMode != "auto") return skyMode
-        val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        return when {
-            h in 5..7 -> "sunrise"
-            h in 8..16 -> "day"
-            h in 17..19 -> "sunset"
-            else -> "night"
+        return when (activeActivity) {
+            OrbiRoutineEngine.Activity.CHAI_MORNING -> "sunrise"
+            OrbiRoutineEngine.Activity.CHAI_EVENING -> "sunset"
+            OrbiRoutineEngine.Activity.SLEEP -> "night"
+            else -> {
+                val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+                when {
+                    h in 5..7 -> "sunrise"
+                    h in 8..16 -> "day"
+                    h in 17..19 -> "sunset"
+                    else -> "night"
+                }
+            }
         }
     }
 
@@ -511,23 +559,51 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
         cachedAuroraH = -1f
     }
 
+    fun releaseWorldCaches() {
+        worldCache.release()
+    }
+
     /**
-     * Smooth & Cool Adaptive FPS:
-     * Caps gently between ~24–60 FPS so there is ZERO jarring jump/whiplash on wake-up or tap,
-     * while keeping tablets super cool and battery-friendly.
+     * Smooth & Cool Adaptive FPS via OrbiPerformanceProfile:
+     * Keeps phones & tablets (Android 8–17+) super cool, responsive, and battery-friendly.
      */
     fun getTargetFrameIntervalMs(): Long {
         if (isTemple) return templeScene.frameIntervalMs()
-        if (isCurrentlySleeping() && spinTimer <= 0f && abs(orbiVy) < 1f) {
-            return 42L // calm ~24 FPS sleep
-        }
+        val sleeping = isCurrentlySleeping() && spinTimer <= 0f && abs(orbiVy) < 1f
         val activeRecently = (SystemClock.elapsedRealtime() - lastActivityElapsedMs) < 3000L
-        if (isPointerDown || activeRecently || spinTimer > 0f || abs(orbiVy) > 5f || nudgeVisible) {
-            return 0L // smooth native VSync when interacting
-        }
+        val active = isPointerDown || activeRecently || spinTimer > 0f || abs(orbiVy) > 5f ||
+            nudgeVisible || meetupState != 0
         val w = resolveEffectiveWeather()
-        if (w == "rain" || w == "storm") return 16L
-        return 25L // calm ~40 FPS idle — super silky with zero heat!
+        val ambient = w == "rain" || w == "storm" || w == "snow" ||
+            activeActivity == OrbiRoutineEngine.Activity.EXERCISE ||
+            activeActivity == OrbiRoutineEngine.Activity.PLAY
+        return OrbiPerformanceProfile.frameIntervalMs(
+            active = active,
+            sleeping = sleeping,
+            subtleAmbient = ambient
+        )
+    }
+
+    fun triggerFriendMeetup() {
+        if (isTemple) {
+            templeScene.quickAction("love")
+            return
+        }
+        if (isCurrentlySleeping()) {
+            previewSleepTimer = 0f
+            wakeOverrideTimer = 24f
+        }
+        if (meetupState != 0) return
+        meetupCount++
+        meetupPetType = OrbiRoutineEngine.pickFriendFor(petType, rng.nextInt(100) + meetupCount)
+        meetupFromLeft = rng.nextBoolean()
+        meetupX = if (meetupFromLeft) -0.14f else 1.14f
+        meetupState = 1
+        meetupTimer = 0f
+        meetupEmote = OrbiRoutineEngine.meetingEmoteFor(activeActivity, meetupCount)
+        lastActivityElapsedMs = SystemClock.elapsedRealtime()
+        routineToast = "👋 Friend Visit!"
+        routineToastTimer = 2.6f
     }
 
     fun triggerDemoTrick() {
@@ -555,17 +631,19 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
         }
         lastActivityElapsedMs = SystemClock.elapsedRealtime()
         when (action) {
+            "friend" -> triggerFriendMeetup()
             "flip" -> triggerDemoTrick()
             "sleep" -> {
                 if (previewSleepTimer > 0f) {
-                    // Calm gentle wake-up (no violent pop!)
                     previewSleepTimer = 0f
+                    wakeOverrideTimer = 30f
                     setMood("happy", 1.8f)
                     orbiVy = -110f
                     squashX = 1.07f
                     squashY = 0.94f
                 } else {
-                    previewSleepTimer = 16f
+                    previewSleepTimer = 24f
+                    meetupState = 0
                     setMood("idle", 0.1f)
                     spawnEmojiBurst(orbiX + orbiR * 0.4f, orbiY - orbiR * 0.6f, "💤", 1)
                 }
@@ -905,12 +983,26 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
         if (previewSleepTimer > 0f) previewSleepTimer = max(0f, previewSleepTimer - dt)
         if (rubHeartCooldown > 0f) rubHeartCooldown = max(0f, rubHeartCooldown - dt)
         if (trailCooldown > 0f) trailCooldown = max(0f, trailCooldown - dt)
+        if (routineToastTimer > 0f) routineToastTimer = max(0f, routineToastTimer - dt)
+
+        // Update autonomous daily routine every 15 seconds (zero overhead!)
+        activityCheckTimer -= dt
+        if (activityCheckTimer <= 0f) {
+            activityCheckTimer = 15f
+            val prev = activeActivity
+            activeActivity = OrbiRoutineEngine.resolve(routineOverride, sleepHour, wakeHour)
+            if (prev != activeActivity) {
+                routineToast = activeActivity.badge
+                routineToastTimer = 3.0f
+                syncResolvedAudio()
+            }
+        }
 
         val weather = resolveEffectiveWeather()
         val season = resolveEffectiveSeason()
         val worldKey = resolveWorldKey(weather, season)
         val skyKey = resolveSkyKey(worldKey)
-        val sleeping = isCurrentlySleeping()
+        val sleeping = isCurrentlySleeping() || (routineOverride == "sleep")
         val isClassic = (uiStyle == "classic")
 
         // Very gentle storm flash (capped soft at 0.22 alpha so zero "blast" strobe!)
@@ -932,17 +1024,87 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
         val targetR = baseSpan * (if (sleeping) 0.40f else 0.49f) * sizeScale
         orbiR = damp(orbiR, targetR, 4.5f, dt)
 
-        val groundY = if (worldKey == "beach") H * 0.84f else if (worldKey == "ocean") H * posY else H * 0.90f
+        val groundY = if (worldKey == "beach") H * 0.84f else if (worldKey == "garden") H * 0.86f else if (worldKey == "ocean") H * posY else H * 0.90f
         val wantsRoam = !isClassic && fullBodyRoam && !sleeping && worldKey != "ocean"
+
+        // Autonomous friend meetup state machine!
+        if (!enableMeetups || sleeping || nudgeVisible) {
+            if (sleeping) meetupState = 0
+        } else if (meetupState == 0) {
+            meetupCooldown -= dt
+            if (meetupCooldown <= 0f && !OrbiPerformanceProfile.isEco()) {
+                meetupCooldown = 22f + rng.nextFloat() * 18f
+                triggerFriendMeetup()
+            } else if (meetupCooldown <= 0f) {
+                // In Eco mode, meetups happen slightly less often to stay super cool
+                meetupCooldown = 38f + rng.nextFloat() * 20f
+                triggerFriendMeetup()
+            }
+        } else {
+            val stopX = if (meetupFromLeft) (roamX - 0.28f).coerceAtLeast(0.14f) else (roamX + 0.28f).coerceAtMost(0.86f)
+            when (meetupState) {
+                1 -> {
+                    val spd = 0.22f
+                    val dx = stopX - meetupX
+                    if (abs(dx) <= spd * dt + 0.01f) {
+                        meetupX = stopX
+                        meetupState = 2
+                        meetupTimer = 3.2f
+                        setMood("happy", 3.0f)
+                        limbExtend = 1f
+                        if (fxStyle == "vector") {
+                            spawnBurst(orbiX, orbiY - orbiR * 0.8f, KIND_SPARKLE, 0xFFFFE599.toInt(), 4)
+                        } else {
+                            spawnEmojiBurst(W * ((roamX + meetupX) * 0.5f), orbiY - orbiR * 0.9f, "✨", 2)
+                        }
+                    } else {
+                        meetupX += (if (dx > 0f) 1f else -1f) * spd * dt
+                        meetupWalkPhase += dt * 8.5f
+                    }
+                    targetLookX = if (meetupFromLeft) -0.85f else 0.85f
+                    targetLookY = 0f
+                    lookHoldTimer = 0.5f
+                }
+                2 -> {
+                    meetupTimer -= dt
+                    targetLookX = if (meetupFromLeft) -0.85f else 0.85f
+                    targetLookY = 0f
+                    lookHoldTimer = 0.5f
+                    facing = if (meetupFromLeft) -1f else 1f
+                    limbExtend = 1f
+                    if (meetupTimer <= 0f) {
+                        meetupState = 3
+                    }
+                }
+                3 -> {
+                    val exitX = if (meetupFromLeft) -0.18f else 1.18f
+                    val dx = exitX - meetupX
+                    val spd = 0.24f
+                    if (abs(dx) <= spd * dt + 0.01f) {
+                        meetupState = 0
+                        meetupCooldown = 24f + rng.nextFloat() * 18f
+                    } else {
+                        meetupX += (if (dx > 0f) 1f else -1f) * spd * dt
+                        meetupWalkPhase += dt * 8.5f
+                    }
+                }
+            }
+        }
 
         if (nudgeVisible) {
             roamTargetX = 0.34f
             facing = 1f
+        } else if (meetupState == 1 || meetupState == 2) {
+            roamTargetX = roamX.coerceIn(0.32f, 0.68f)
         } else if (wantsRoam) {
             roamPauseTimer -= dt * getEnergyMultiplier()
             if (roamPauseTimer <= 0f) {
-                roamTargetX = 0.30f + rng.nextFloat() * 0.40f
-                roamPauseTimer = 4.6f + rng.nextFloat() * 4.0f
+                roamTargetX = if (activeActivity == OrbiRoutineEngine.Activity.CHAI_MORNING || activeActivity == OrbiRoutineEngine.Activity.CHAI_EVENING || activeActivity == OrbiRoutineEngine.Activity.LUNCH) {
+                    0.42f + rng.nextFloat() * 0.16f
+                } else {
+                    0.26f + rng.nextFloat() * 0.48f
+                }
+                roamPauseTimer = if (activeActivity == OrbiRoutineEngine.Activity.PLAY) 2.5f + rng.nextFloat() * 2f else 4.6f + rng.nextFloat() * 4.0f
             }
         } else if (worldKey == "ocean" && !sleeping) {
             roamTargetX = 0.5f + sin(t * 0.38f) * 0.20f
@@ -952,8 +1114,8 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
         }
 
         val dxRoam = roamTargetX - roamX
-        if (abs(dxRoam) > 0.008f && !sleeping) {
-            val speedFactor = if (nudgeVisible) 0.14f else (if (worldKey == "ocean") 0.12f else 0.08f * getEnergyMultiplier())
+        if (abs(dxRoam) > 0.008f && !sleeping && meetupState != 2) {
+            val speedFactor = if (nudgeVisible) 0.14f else (if (worldKey == "ocean") 0.12f else (if (activeActivity == OrbiRoutineEngine.Activity.PLAY) 0.13f else 0.08f) * getEnergyMultiplier())
             val step = dxRoam.coerceIn(-1f, 1f) * dt * speedFactor
             if (abs(step) >= abs(dxRoam)) roamX = roamTargetX else roamX += step
             if (worldKey != "ocean") facing = if (dxRoam >= 0f) 1f else -1f
@@ -968,7 +1130,7 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
         bodyBlend = damp(bodyBlend, if (wantBody) 1f else 0f, 3.8f, dt)
 
         val wantLimbs = orbiLimbs && !sleeping &&
-            (nudgeVisible || mood != "idle" || spinTimer > 0f || abs(orbiVy) > 15f || walkSpeedNorm > 0.2f)
+            (nudgeVisible || mood != "idle" || spinTimer > 0f || abs(orbiVy) > 15f || walkSpeedNorm > 0.2f || meetupState == 2 || activeActivity == OrbiRoutineEngine.Activity.EXERCISE)
         limbExtend = damp(limbExtend, if (wantLimbs) 1f else 0f, 5.5f, dt)
 
         // Smooth homeY interpolation — zero sudden drop when waking up!
@@ -1028,17 +1190,17 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
             actionTimer = 3.4f + rng.nextFloat() * 3.4f
             if (sleeping) {
                 spawnEmojiBurst(orbiX + orbiR * 0.4f, orbiY - orbiR * 0.6f, "💤", 1)
-            } else {
+            } else if (meetupState == 0) {
                 val roll = rng.nextFloat()
                 when {
-                    roll < 0.48f -> {
+                    roll < 0.42f -> {
                         targetLookX = (rng.nextFloat() - 0.5f) * 1.4f
                         targetLookY = (rng.nextFloat() - 0.5f) * 0.9f
                         lookHoldTimer = 1.6f
                     }
-                    roll < 0.80f -> {
-                        val autoMoods = arrayOf("happy", "wink", "love", "silly")
-                        setMood(autoMoods[rng.nextInt(autoMoods.size)], 1.8f)
+                    roll < 0.78f -> {
+                        val autoMoods = arrayOf("happy", "wink", "love", "silly", "wave")
+                        setMood(autoMoods[rng.nextInt(autoMoods.size)], 1.9f)
                     }
                     else -> {
                         orbiVy = -170f
@@ -1052,7 +1214,6 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
         drawSkyGradientAndCelestial(canvas, W, H, t, dt, skyKey, worldKey, weather, season, isClassic)
 
         if (isClassic && worldKey == "city") {
-            // Iconic v4.2.0 minimal calm skyline (zero bitmap overdraw, rock-steady!)
             if (showSkyline) drawClassicV42Skyline(canvas, W, H, skyKey)
         } else if (showSkyline || worldKey != "city") {
             worldCache.ensureWorld(worldKey, skyKey, season, uiStyle, W.toInt(), H.toInt())
@@ -1074,6 +1235,64 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
         resetPaintStates()
         drawSoftRings(canvas, dt)
 
+        // Draw visiting friend slightly behind active pet during meetup!
+        if (meetupState != 0) {
+            val vx = W * meetupX
+            val vr = orbiR * 0.74f
+            val vFacing = when (meetupState) {
+                1 -> if (meetupFromLeft) 1f else -1f
+                2 -> if (meetupFromLeft) 1f else -1f
+                else -> if (meetupFromLeft) -1f else 1f
+            }
+            val vHop = if (meetupState == 2) -abs(sin(t * 7f)) * vr * 0.14f else -abs(sin(meetupWalkPhase)) * vr * 0.08f
+            val vy = (if (creatureRenderer.isFish(meetupPetType) || creatureRenderer.isBird(meetupPetType)) smoothedHomeY - vr * 0.2f else groundY - vr * 1.12f) + vHop
+            creatureRenderer.drawCreature(
+                canvas,
+                OrbiCreatureRenderer.DrawParams(
+                    petType = meetupPetType,
+                    gender = "neutral",
+                    vibe = "cute",
+                    skin = "natural",
+                    uiStyle = uiStyle,
+                    accessory = "none",
+                    weather = weather,
+                    season = season,
+                    orbiLimbsEnabled = true,
+                    fullBodyRoam = true,
+                    auraGlow = false,
+                    sleeping = false,
+                    isBlinking = false,
+                    mood = if (meetupState == 2) "wave" else "happy",
+                    lookX = vFacing * 0.7f,
+                    lookY = 0f,
+                    cx = vx,
+                    cy = vy,
+                    radius = vr,
+                    groundY = groundY,
+                    squashX = 1f,
+                    squashY = 1f,
+                    tiltDeg = if (meetupState == 2) sin(t * 6f) * 5f else 0f,
+                    spinAngleDeg = 0f,
+                    walkPhase = meetupWalkPhase,
+                    walkSpeedNorm = if (meetupState == 2) 0f else 1f,
+                    facing = vFacing,
+                    limbExtend = if (meetupState == 2) 1f else 0.5f,
+                    pointingSide = 0,
+                    bodyBlend = 1f,
+                    lightningFlash = 0f,
+                    timeSec = t,
+                    routineKey = "idle",
+                    isVisitor = true
+                )
+            )
+            if (meetupState == 2) {
+                val bubbleAlpha = min(1f, min(meetupTimer * 1.6f, (3.2f - meetupTimer) * 2.5f))
+                val midX = (orbiX + vx) * 0.5f
+                val midY = min(orbiY, vy) - orbiR * 1.12f + sin(t * 4f) * 5f
+                creatureRenderer.drawMeetupBubble(canvas, midX, midY, meetupEmote, orbiR * 0.42f, bubbleAlpha)
+            }
+        }
+
         creatureRenderer.drawCreature(
             canvas,
             OrbiCreatureRenderer.DrawParams(
@@ -1090,7 +1309,7 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
                 auraGlow = auraGlow,
                 sleeping = sleeping,
                 isBlinking = isBlinking,
-                mood = mood,
+                mood = if (meetupState == 2 && mood == "idle") "wave" else mood,
                 lookX = lookX,
                 lookY = lookY,
                 cx = orbiX,
@@ -1108,11 +1327,18 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
                 pointingSide = if (nudgeVisible) 1 else 0,
                 bodyBlend = bodyBlend,
                 lightningFlash = lightningFlash,
-                timeSec = t
+                timeSec = t,
+                routineKey = activeActivity.key,
+                isVisitor = false,
+                propSide = if (meetupState != 0) (if (meetupFromLeft) 1 else -1) else 0
             )
         )
 
         resetPaintStates()
+        if (routineToastTimer > 0f && routineToast.isNotEmpty()) {
+            drawRoutineBadge(canvas, W, H)
+        }
+
         if (nudgeVisible) {
             drawWeatherMusicPill(canvas, W, H, t)
         }
@@ -1126,6 +1352,24 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
         resetPaintStates()
         drawParticles(canvas, dt)
         resetPaintStates()
+    }
+
+    private fun drawRoutineBadge(canvas: Canvas, W: Float, H: Float) {
+        val alpha = min(1f, routineToastTimer * 1.4f)
+        val cx = W * 0.5f
+        val cy = H * 0.12f
+        val sz = max(24f, min(W, H) * 0.036f)
+        textPaint.textSize = sz
+        val pw = max(sz * 6f, textPaint.measureText(routineToast) + sz * 1.6f)
+        val ph = sz * 1.9f
+        tempRect.set(cx - pw * 0.5f, cy - ph * 0.5f, cx + pw * 0.5f, cy + ph * 0.5f)
+        fillPaint.color = Color.argb((alpha * 195f).toInt(), 11, 19, 43)
+        canvas.drawRoundRect(tempRect, ph * 0.5f, ph * 0.5f, fillPaint)
+        strokePaint.color = Color.argb((alpha * 185f).toInt(), 255, 212, 59)
+        strokePaint.strokeWidth = 2f
+        canvas.drawRoundRect(tempRect, ph * 0.5f, ph * 0.5f, strokePaint)
+        textPaint.color = Color.argb((alpha * 255f).toInt(), 248, 250, 252)
+        canvas.drawText(routineToast, cx, cy + sz * 0.34f, textPaint)
     }
 
     private fun drawCroppedParallaxLayer(
@@ -1218,14 +1462,17 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
         when (skyKey) {
             "night" -> {
                 if (weather != "storm" && weather != "rain") {
-                    for (s in stars) {
+                    val starCap = OrbiPerformanceProfile.maxStarsToDraw().coerceAtMost(stars.size)
+                    val eco = OrbiPerformanceProfile.isEco()
+                    for (si in 0 until starCap) {
+                        val s = stars[si]
                         val tw = 0.35f + 0.65f * (0.5f + 0.5f * sin(t * s.speed + s.phase))
                         val sx = s.x * W
                         val sy = s.y * H
                         fillPaint.color = Color.WHITE
                         fillPaint.alpha = (tw * 240f).toInt().coerceIn(0, 255)
                         canvas.drawCircle(sx, sy, s.r, fillPaint)
-                        if (s.isCross && !isClassic) {
+                        if (s.isCross && !isClassic && !eco) {
                             strokePaint.color = Color.WHITE
                             strokePaint.alpha = (tw * 180f).toInt().coerceIn(0, 255)
                             strokePaint.strokeWidth = 1.5f
@@ -1416,8 +1663,10 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
     ) {
         when {
             weather == "rain" || weather == "storm" -> {
+                val rainCap = OrbiPerformanceProfile.maxRainDropsToDraw().coerceAtMost(rainDrops.size)
                 strokePaint.strokeWidth = 2.1f
-                for (d in rainDrops) {
+                for (ri in 0 until rainCap) {
+                    val d = rainDrops[ri]
                     d.y += d.speed * dt
                     d.x -= d.speed * 0.14f * dt
                     if (d.y > 0.95f) {
@@ -1435,8 +1684,10 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
                 strokePaint.alpha = 255
             }
             weather == "snow" || (season == "winter" && weather == "cloudy") -> {
+                val snowCap = OrbiPerformanceProfile.maxSnowFlakesToDraw().coerceAtMost(snowFlakes.size)
                 fillPaint.color = 0xCCFFFFFF.toInt()
-                for (s in snowFlakes) {
+                for (si in 0 until snowCap) {
+                    val s = snowFlakes[si]
                     s.y += s.speed * dt
                     if (s.y > 1.05f) { s.y = -0.05f; s.x = rng.nextFloat() }
                     val sx = (s.x + sin(t * 1.5f + s.phase) * s.swayAmp) * W
@@ -1456,7 +1707,9 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
 
     private fun drawBubbles(canvas: Canvas, W: Float, H: Float, t: Float, dt: Float, skyKey: String, isClassic: Boolean) {
         val rimColor = if (skyKey == "night") 0x48CFE8FF else 0x5EFFFFFF
-        for (b in bubbles) {
+        val bCap = OrbiPerformanceProfile.maxBubblesToDraw().coerceAtMost(bubbles.size)
+        for (bi in 0 until bCap) {
+            val b = bubbles[bi]
             if (b.popCooldown > 0f) {
                 b.popCooldown -= dt
                 continue

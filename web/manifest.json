@@ -1,0 +1,18 @@
+{
+  "name": "ORBI — Living Mandir & Daily Companion",
+  "short_name": "ORBI",
+  "description": "Interactive living deity mandir (6 AM aarti, blessing gaze, pushpa varsha) and daily-routine pets with friend meetups. Runs cool and lightweight on mobile, tablet, and PC.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#070b19",
+  "theme_color": "#070b19",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

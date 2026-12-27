@@ -30,6 +30,7 @@ class OrbiPreviewView @JvmOverloads constructor(
 
     init {
         setLayerType(LAYER_TYPE_HARDWARE, null)
+        OrbiPerformanceProfile.refreshFromSystem(context, force = true)
         renderer.templeImageDir = context.filesDir
         renderer.applyConfigJson(OrbiConfig.getSettingsJson(context))
         renderer.applyWeatherState(OrbiWeatherEngine.loadCachedState(context))
@@ -47,6 +48,7 @@ class OrbiPreviewView @JvmOverloads constructor(
 
     fun setPreviewActive(active: Boolean) {
         isActive = active
+        if (active) OrbiPerformanceProfile.refreshFromSystem(context, force = false)
         renderer.setVisible(active)
         if (active) {
             postInvalidateOnAnimation()
@@ -58,9 +60,18 @@ class OrbiPreviewView @JvmOverloads constructor(
         postInvalidateOnAnimation()
     }
 
+    fun triggerFriendMeetup() {
+        renderer.triggerFriendMeetup()
+        postInvalidateOnAnimation()
+    }
+
     fun triggerQuickMood(action: String) {
         renderer.triggerQuickMood(action)
         postInvalidateOnAnimation()
+    }
+
+    private val frameRunnable = Runnable {
+        if (isActive) postInvalidateOnAnimation()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -72,8 +83,23 @@ class OrbiPreviewView @JvmOverloads constructor(
         super.onDraw(canvas)
         renderer.renderFrame(canvas, System.nanoTime())
         if (isActive) {
+            val interval = renderer.getTargetFrameIntervalMs()
+            removeCallbacks(frameRunnable)
+            if (interval <= 16L) {
+                postInvalidateOnAnimation()
+            } else {
+                postDelayed(frameRunnable, interval)
+            }
+        }
+    }
+
+    override fun onHoverEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_HOVER_MOVE || event.actionMasked == MotionEvent.ACTION_HOVER_ENTER) {
+            renderer.onPointerMove(event.x, event.y)
+            removeCallbacks(frameRunnable)
             postInvalidateOnAnimation()
         }
+        return super.onHoverEvent(event)
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -82,9 +108,13 @@ class OrbiPreviewView @JvmOverloads constructor(
             MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
                 renderer.onPointerDown(event.x, event.y)
+                removeCallbacks(frameRunnable)
+                postInvalidateOnAnimation()
             }
             MotionEvent.ACTION_MOVE -> {
                 renderer.onPointerMove(event.x, event.y)
+                removeCallbacks(frameRunnable)
+                postInvalidateOnAnimation()
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 parent?.requestDisallowInterceptTouchEvent(false)
@@ -96,6 +126,7 @@ class OrbiPreviewView @JvmOverloads constructor(
 
     override fun onDetachedFromWindow() {
         isActive = false
+        removeCallbacks(frameRunnable)
         audioEngine.release()
         renderer.release()
         super.onDetachedFromWindow()

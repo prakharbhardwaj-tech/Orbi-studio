@@ -33,10 +33,10 @@ class OrbiTempleScene {
     enum class Phase { DARSHAN, MORNING_AARTI, BHOG, SANDHYA_AARTI, NIGHT_BHOG, SHAYAN }
 
     companion object {
-        const val DEFAULT_MORNING = 300   // 05:00
-        const val DEFAULT_NOON = 720      // 12:00
-        const val DEFAULT_EVENING = 1110  // 18:30
-        const val DEFAULT_SHAYAN = 1260   // 21:00
+        const val DEFAULT_MORNING = 360   // 06:00 AM
+        const val DEFAULT_NOON = 720      // 12:00 PM
+        const val DEFAULT_EVENING = 1110  // 06:30 PM
+        const val DEFAULT_SHAYAN = 1260   // 09:00 PM
 
         fun photoFile(dir: File, deity: String): File = File(dir, "temple_photo_$deity.png")
     }
@@ -74,6 +74,36 @@ class OrbiTempleScene {
     private var wakeTimer = 0f
     private var demoShayanTimer = 0f
     private var tapGlow = 0f
+
+    // Live interactive deity gaze, nod, blinking, blessing mudra & autonomous gestures!
+    private var lookX = 0f
+    private var lookY = 0f
+    private var targetLookX = 0f
+    private var targetLookY = 0f
+    private var lookHoldTimer = 0f
+    private var headTiltDeg = 0f
+    private var targetHeadTiltDeg = 0f
+    private var nodPhase = 0f
+    private var blinkTimer = 3.8f
+    private var isBlinking = false
+    private var blessingPulse = 0f
+    private var blissCloseTimer = 0f
+    private var gestureTimer = 5.0f
+    private var statusToast = ""
+    private var statusToastTimer = 0f
+    private var aartiWelcomeTimer = 0f
+
+    private class SacredMote {
+        var active = false
+        var x = 0f
+        var y = 0f
+        var vx = 0f
+        var vy = 0f
+        var life = 0f
+        var size = 4f
+    }
+
+    private val sacredMotes = Array(20) { SacredMote() }
 
     private class Petal {
         var active = false
@@ -123,9 +153,9 @@ class OrbiTempleScene {
     private val art = OrbiDeityArt()
     private var wallBmp: Bitmap? = null
     private var seatBmp: Bitmap? = null
-    private var figureBmp: Bitmap? = null
+    private var bodyBmp: Bitmap? = null
+    private var headBmp: Bitmap? = null
     private var reclineBmp: Bitmap? = null
-    private var figureClosed = false
     private var artFor = ""
     private var photoLoadedStamp = -1L
     private var photoBmp: Bitmap? = null
@@ -232,15 +262,68 @@ class OrbiTempleScene {
 
     fun frameIntervalMs(): Long {
         val lying = lie > 0.01f && lie < 0.99f
-        val moving = lying || abs(curtain - curtainTarget()) > 0.01f || bellAmp.any { it > 2f } || tapGlow > 0f
-        if (moving) return 0L
-        if (phase == Phase.SHAYAN && curtain > 0.99f) return 100L
-        return if (isAarti() || petals.any { it.active }) 25L else 42L
+        val sleepingNow = phase == Phase.SHAYAN && curtain > 0.99f && wakeTimer <= 0f
+        val moving = lying || abs(curtain - curtainTarget()) > 0.01f || bellAmp.any { it > 2f } ||
+            tapGlow > 0f || blessingPulse > 0.05f || nodPhase > 0.01f || lookHoldTimer > 0f ||
+            aartiWelcomeTimer > 0f
+        val ambient = isAarti() || petals.any { it.active } || sacredMotes.any { it.active }
+        return OrbiPerformanceProfile.frameIntervalMs(
+            active = moving,
+            sleeping = sleepingNow,
+            subtleAmbient = ambient
+        )
     }
 
     private fun curtainTarget(): Float = if (phase == Phase.SHAYAN && wakeTimer <= 0f && lie > 0.97f) 1f else 0f
 
     // ------------------------------------------------------------------ interaction
+
+    private fun lookAt(x: Float, y: Float, hold: Float = 2.4f) {
+        if (w <= 0f || h <= 0f) return
+        val faceX = w * 0.5f
+        val faceY = seatY - 680f * artScale
+        val dx = ((x - faceX) / max(120f, w * 0.42f)).coerceIn(-1f, 1f)
+        val dy = ((y - faceY) / max(120f, h * 0.36f)).coerceIn(-1f, 1f)
+        targetLookX = dx
+        targetLookY = dy
+        targetHeadTiltDeg = (dx * 4.5f).coerceIn(-4.5f, 4.5f)
+        lookHoldTimer = hold
+    }
+
+    private fun triggerBlessing(toast: String, closeBriefly: Boolean = false, sparkleX: Float = w * 0.5f, sparkleY: Float = seatY - 430f * artScale) {
+        blessingPulse = 1f
+        nodPhase = 1f
+        tapGlow = max(tapGlow, 0.85f)
+        if (closeBriefly) blissCloseTimer = 0.65f
+        if (toast.isNotEmpty()) {
+            statusToast = toast
+            statusToastTimer = 2.8f
+        }
+        spawnSacredMotes(sparkleX, sparkleY, if (OrbiPerformanceProfile.isEco()) 4 else 8)
+    }
+
+    private fun spawnSacredMotes(cx: Float, cy: Float, count: Int) {
+        var made = 0
+        for (m in sacredMotes) {
+            if (m.active) continue
+            val ang = (-PI.toFloat() * 0.5f) + (rng.nextFloat() - 0.5f) * 2.5f
+            val spd = unit * (0.06f + rng.nextFloat() * 0.10f)
+            m.active = true
+            m.x = cx + (rng.nextFloat() - 0.5f) * unit * 0.12f
+            m.y = cy + (rng.nextFloat() - 0.5f) * unit * 0.08f
+            m.vx = cos(ang) * spd
+            m.vy = sin(ang) * spd - unit * 0.03f
+            m.life = 1f
+            m.size = unit * (0.008f + rng.nextFloat() * 0.009f)
+            made++
+            if (made >= count) return
+        }
+    }
+
+    fun onPointerMove(x: Float, y: Float) {
+        if (w <= 0f || (phase == Phase.SHAYAN && curtain > 0.4f && wakeTimer <= 0f)) return
+        lookAt(x, y, hold = 1.6f)
+    }
 
     fun onTap(x: Float, y: Float) {
         if (w <= 0f) return
@@ -251,6 +334,7 @@ class OrbiTempleScene {
             pillVisible = false
             audioDirty = true
             onSoundAnswer?.invoke(answerKey, answerYes)
+            triggerBlessing(if (answerYes) "🔔 Aarti Audio ON" else "🔇 Aarti Silent", sparkleX = x, sparkleY = y)
             return
         }
 
@@ -261,30 +345,48 @@ class OrbiTempleScene {
                 demoShayanTimer = 0f
                 if (phaseOverride == "auto" || phaseOverride == "shayan") wakeTimer = 24f
                 phaseClock = 0f
+                lookAt(x, y, 2.8f)
+                triggerBlessing("🙏 Shubh Darshan", sparkleX = w * 0.5f, sparkleY = seatY - 450f * artScale)
                 return
             }
             wakeTimer = 24f
         }
 
+        // Always look toward where the devotee tapped!
+        lookAt(x, y, 2.6f)
+
+        // 1. Check bells
         for (i in bellX.indices) {
             val bx = bellX[i] * w
             val by = bellLen[i] * h
             if (hypot(x - bx, y - by) < unit * 0.11f) {
                 bellAmp[i] = 17f
                 bellPhase[i] = 0f
+                triggerBlessing("🔔 Ghanti • Ashirwad", sparkleX = bx, sparkleY = by)
                 return
             }
         }
+        // 2. Check diyas
         for (i in diyaX.indices) {
             val dx = diyaX[i] * w
             val dy = diyaY[i] * h
             if (hypot(x - dx, y - dy) < unit * 0.085f) {
                 diyaLit[i] = true
-                tapGlow = 0.6f
+                tapGlow = 0.85f
+                triggerBlessing("🪔 Deep Jyoti", sparkleX = dx, sparkleY = dy)
                 return
             }
         }
-        shower(x, y, 16)
+        // 3. Check direct deity touch for serene Ashirwad blessing!
+        val deityCenterY = seatY - 480f * artScale
+        if (abs(x - w * 0.5f) < unit * 0.34f && y > seatY - 980f * artScale && y < seatY) {
+            triggerBlessing("🙏 Shubh Ashirwad", closeBriefly = true, sparkleX = w * 0.5f, sparkleY = deityCenterY)
+            shower(w * 0.5f, h * 0.16f, if (OrbiPerformanceProfile.isEco()) 8 else 18)
+            return
+        }
+        // 4. Anywhere else on screen: gentle look, nod, blessing ripple, and Pushpa Varsha!
+        triggerBlessing("🌸 Pushpa Varsha", sparkleX = x, sparkleY = y)
+        shower(x, y, if (OrbiPerformanceProfile.isEco()) 7 else 14)
     }
 
     fun quickAction(action: String) {
@@ -298,34 +400,46 @@ class OrbiTempleScene {
         when (action) {
             "flip" -> {
                 for (i in bellAmp.indices) {
-                    bellAmp[i] = 15f
+                    bellAmp[i] = 16f
                     bellPhase[i] = i * 0.7f
                 }
+                lookAt(w * 0.25f, h * 0.15f, 2.0f)
+                triggerBlessing("🔔 Aarti Ghanti")
             }
             "sleep" -> {
                 if (phase == Phase.SHAYAN && wakeTimer <= 0f) {
                     demoShayanTimer = 0f
                     wakeTimer = 24f
                     if (curtain > 0.6f) lie = 0f
+                    triggerBlessing("🙏 Darshan Khula")
                 } else {
                     wakeTimer = 0f
                     demoShayanTimer = 14f
+                    statusToast = "🌙 Shayan Vishram"
+                    statusToastTimer = 2.6f
                 }
                 phaseClock = 0f
             }
             "love" -> {
                 for (i in diyaLit.indices) diyaLit[i] = true
-                tapGlow = 1f
-                shower(w * 0.5f, h * 0.3f, 14)
+                lookAt(w * 0.5f, h * 0.85f, 2.0f)
+                triggerBlessing("🪔 Sarva Deep", closeBriefly = true)
+                shower(w * 0.5f, h * 0.26f, if (OrbiPerformanceProfile.isEco()) 8 else 16)
             }
-            else -> shower(w * 0.5f, h * 0.16f, 30)
+            else -> {
+                triggerBlessing("🌸 Pushpa Varsha", closeBriefly = true)
+                shower(w * 0.5f, h * 0.16f, if (OrbiPerformanceProfile.isEco()) 12 else 28)
+            }
         }
     }
 
     private fun shower(x: Float, y: Float, count: Int) {
+        val cap = OrbiPerformanceProfile.maxTemplePetalsToDraw()
+        var activeCount = petals.count { it.active }
         var made = 0
         for (p in petals) {
             if (p.active) continue
+            if (activeCount >= cap) return
             p.active = true
             p.x = x + (rng.nextFloat() - 0.5f) * unit * 0.45f
             p.y = y - rng.nextFloat() * unit * 0.14f
@@ -336,9 +450,13 @@ class OrbiTempleScene {
             p.size = unit * (0.011f + rng.nextFloat() * 0.010f)
             p.color = petalColors[rng.nextInt(petalColors.size)]
             made++
+            activeCount++
             if (made >= count) return
         }
     }
+
+    private fun damp(a: Float, b: Float, rate: Float, dt: Float): Float =
+        a + (b - a) * (1f - exp(-rate * dt))
 
     // ------------------------------------------------------------------ frame
 
@@ -353,9 +471,26 @@ class OrbiTempleScene {
             session = sessionKey(phase)
             if (before != phase || firstFrame) {
                 audioDirty = true
-                if (isAarti()) for (i in diyaLit.indices) diyaLit[i] = true
-                // only the two night lamps stay on once the deity rests
-                if (phase == Phase.SHAYAN) for (i in diyaLit.indices) diyaLit[i] = i == 2 || i == 3
+                if (isAarti()) {
+                    for (i in diyaLit.indices) diyaLit[i] = true
+                    aartiWelcomeTimer = 6.0f
+                    for (i in bellAmp.indices) {
+                        bellAmp[i] = max(bellAmp[i], 13f)
+                        bellPhase[i] = i * 0.55f
+                    }
+                    triggerBlessing(
+                        if (phase == Phase.MORNING_AARTI) "🌅 Subah Aarti • Suprabhat" else "🪔 Sandhya Aarti",
+                        closeBriefly = false
+                    )
+                    shower(w * 0.5f, h * 0.12f, if (OrbiPerformanceProfile.isEco()) 8 else 18)
+                } else if (phase == Phase.BHOG) {
+                    statusToast = "🍛 Dopahar Bhog"
+                    statusToastTimer = 3.2f
+                    lookAt(w * 0.5f, floorY + h * 0.05f, 3.5f)
+                } else if (phase == Phase.SHAYAN) {
+                    // only the two night lamps stay on once the deity rests
+                    for (i in diyaLit.indices) diyaLit[i] = i == 2 || i == 3
+                }
             }
         }
         if (firstFrame) {
@@ -371,9 +506,71 @@ class OrbiTempleScene {
             demoShayanTimer = max(0f, demoShayanTimer - dt)
             if (demoShayanTimer <= 0f) phaseClock = 0f
         }
-        if (tapGlow > 0f) tapGlow = max(0f, tapGlow - dt)
+        if (tapGlow > 0f) tapGlow = max(0f, tapGlow - dt * 1.1f)
+        if (blessingPulse > 0f) blessingPulse = max(0f, blessingPulse - dt * 0.72f)
+        if (nodPhase > 0f) nodPhase = max(0f, nodPhase - dt * 1.35f)
+        if (blissCloseTimer > 0f) blissCloseTimer = max(0f, blissCloseTimer - dt)
+        if (statusToastTimer > 0f) statusToastTimer = max(0f, statusToastTimer - dt)
+        if (aartiWelcomeTimer > 0f) aartiWelcomeTimer = max(0f, aartiWelcomeTimer - dt)
 
         val sleeping = phase == Phase.SHAYAN && wakeTimer <= 0f
+        // Natural blinking + autonomous serene gestures when awake!
+        if (!sleeping && curtain < 0.25f) {
+            blinkTimer -= dt
+            if (blinkTimer <= 0f) {
+                isBlinking = !isBlinking
+                blinkTimer = if (isBlinking) 0.16f else (3.4f + rng.nextFloat() * 3.0f)
+            }
+            if (lookHoldTimer > 0f) {
+                lookHoldTimer -= dt
+            } else if (isAarti() && lie < 0.05f) {
+                // Follow the orbiting aarti thali gracefully!
+                val a = t * 1.35f
+                targetLookX = (cos(a) * 0.65f).coerceIn(-0.8f, 0.8f)
+                targetLookY = (0.28f + sin(a) * 0.35f).coerceIn(-0.4f, 0.85f)
+                targetHeadTiltDeg = targetLookX * 3.0f
+            } else if (phase == Phase.BHOG || phase == Phase.NIGHT_BHOG) {
+                targetLookX = sin(t * 0.5f) * 0.18f
+                targetLookY = 0.52f
+                targetHeadTiltDeg = sin(t * 0.4f) * 1.5f
+            } else {
+                targetLookX = damp(targetLookX, 0f, 1.8f, dt)
+                targetLookY = damp(targetLookY, 0f, 1.8f, dt)
+                targetHeadTiltDeg = damp(targetHeadTiltDeg, 0f, 1.8f, dt)
+            }
+
+            gestureTimer -= dt
+            if (gestureTimer <= 0f) {
+                gestureTimer = if (isAarti()) 4.6f + rng.nextFloat() * 2.5f else 6.0f + rng.nextFloat() * 4.0f
+                val roll = rng.nextFloat()
+                when {
+                    roll < 0.42f -> {
+                        // Autonomous calm Abhaya Ashirwad blessing!
+                        triggerBlessing("", closeBriefly = false)
+                    }
+                    roll < 0.72f -> {
+                        // Look gently toward a bell or diya
+                        val lookLeft = rng.nextBoolean()
+                        targetLookX = if (lookLeft) -0.75f else 0.75f
+                        targetLookY = if (rng.nextBoolean()) -0.25f else 0.45f
+                        targetHeadTiltDeg = targetLookX * 3.4f
+                        lookHoldTimer = 2.0f
+                    }
+                    else -> {
+                        // Serene nod with momentary bliss blink
+                        nodPhase = 0.9f
+                        blissCloseTimer = 0.55f
+                        if (phase == Phase.BHOG) {
+                            spawnSacredMotes(w * 0.5f, floorY + h * 0.03f, 4)
+                        }
+                    }
+                }
+            }
+        }
+        lookX = damp(lookX, targetLookX, 5.2f, dt)
+        lookY = damp(lookY, targetLookY, 5.2f, dt)
+        headTiltDeg = damp(headTiltDeg, targetHeadTiltDeg, 4.5f, dt)
+
         // Lie down slowly; sit up only once hidden or once the curtain is already open.
         if (sleeping) {
             lie = min(1f, lie + dt / 2.6f)
@@ -399,11 +596,13 @@ class OrbiTempleScene {
             drawIncense(canvas, t)
             if (isAarti() && lie < 0.05f) drawAartiThali(canvas, t)
         }
+        drawSacredMotes(canvas, dt)
         drawCurtains(canvas, t)
         drawDiyas(canvas, t)
         drawBells(canvas, dt)
         drawPetals(canvas, dt)
         drawShayanCaption(canvas)
+        drawStatusToast(canvas)
         drawSoundPill(canvas, dt)
         fill.shader = null
         fill.alpha = 255
@@ -811,10 +1010,12 @@ class OrbiTempleScene {
 
     private fun dropArt() {
         seatBmp?.recycle()
-        figureBmp?.recycle()
+        bodyBmp?.recycle()
+        headBmp?.recycle()
         reclineBmp?.recycle()
         seatBmp = null
-        figureBmp = null
+        bodyBmp = null
+        headBmp = null
         reclineBmp = null
     }
 
@@ -857,6 +1058,8 @@ class OrbiTempleScene {
         val s = artScale
         val photo = ensurePhoto()
         val breathe = 0.5f + 0.5f * sin(t * 1.1f)
+        val nodOffsetY = sin(nodPhase * PI.toFloat()) * 14f * s
+        val boostGlow = blessingPulse * 0.25f + (if (isAarti()) 0.14f else 0f) + tapGlow * 0.12f
 
         if (photo != null) {
             val boxW = 640f * s
@@ -864,11 +1067,24 @@ class OrbiTempleScene {
             val k = min(boxW / photo.width, boxH / photo.height)
             val pw = photo.width * k
             val ph = photo.height * k
-            drawGlow(canvas, cx, seatY - ph * 0.55f, boxW * (0.82f + 0.03f * breathe), haloShader, 230)
-            drawArtLayer(canvas, photo, cx - pw / 2f, seatY - ph - 24f * s, cx + pw / 2f, seatY - 24f * s, 1f)
+            drawGlow(
+                canvas, cx, seatY - ph * 0.55f,
+                boxW * (0.82f + 0.03f * breathe + boostGlow * 0.4f),
+                haloShader, (215 + boostGlow * 40f).toInt().coerceIn(0, 255)
+            )
+            canvas.save()
+            canvas.translate(cx, seatY - ph * 0.5f - 24f * s + nodOffsetY * 0.5f)
+            canvas.rotate(headTiltDeg * 0.35f)
+            drawArtLayer(canvas, photo, -pw / 2f, -ph / 2f, pw / 2f, ph / 2f, 1f)
             line.color = 0xFFF2C14E.toInt()
             line.strokeWidth = 22f * s
             canvas.drawRoundRect(rect, 20f * s, 20f * s, line)
+            canvas.restore()
+            if (blessingPulse > 0.04f) {
+                line.color = Color.argb((blessingPulse * 140f).toInt(), 255, 232, 160)
+                line.strokeWidth = 5f * s
+                canvas.drawCircle(cx, seatY - ph * 0.5f, (260f + (1f - blessingPulse) * 260f) * s, line)
+            }
             return
         }
 
@@ -879,44 +1095,129 @@ class OrbiTempleScene {
         val ease = lie * lie * (3f - 2f * lie)
         val halo = 1f - ramp(ease, 0f, 0.6f)
         if (halo > 0f) {
-            drawGlow(canvas, cx, seatY - 670f * s, (350f + 14f * breathe) * s, haloShader, (halo * 240f).toInt())
-            line.color = Color.argb((halo * 150f).toInt(), 255, 214, 120)
+            drawGlow(
+                canvas, cx, seatY - 670f * s,
+                (350f + 16f * breathe + boostGlow * 130f) * s,
+                haloShader, (halo * (225f + boostGlow * 30f)).toInt().coerceIn(0, 255)
+            )
+            // Expanding blessing aura ring on tap / 6 AM aarti!
+            if (blessingPulse > 0.05f && !OrbiPerformanceProfile.isEco()) {
+                line.color = Color.argb((halo * blessingPulse * 155f).toInt(), 255, 232, 150)
+                line.strokeWidth = 6f * s
+                canvas.drawCircle(cx, seatY - 640f * s, (260f + (1f - blessingPulse) * 290f) * s, line)
+            }
+            line.color = Color.argb((halo * (135f + boostGlow * 90f)).toInt().coerceIn(0, 255), 255, 214, 120)
             line.strokeWidth = 7f * s
+            val raySpeed = if (isAarti() || blessingPulse > 0.2f) 0.14f else 0.03f
             for (i in 0 until 24) {
-                val a = i * PI.toFloat() / 12f + t * 0.03f
+                val a = i * PI.toFloat() / 12f + t * raySpeed
                 canvas.drawLine(
                     cx + cos(a) * 300f * s, seatY - 670f * s + sin(a) * 300f * s,
-                    cx + cos(a) * 340f * s, seatY - 670f * s + sin(a) * 340f * s, line
+                    cx + cos(a) * (340f + boostGlow * 55f) * s, seatY - 670f * s + sin(a) * (340f + boostGlow * 55f) * s, line
                 )
             }
         }
 
         if (ease < 0.86f) {
-            val eyesClosed = ease > 0.04f
+            val eyesClosed = ease > 0.04f || isBlinking || blissCloseTimer > 0f
+            val bodyAlpha = 1f - ramp(ease, 0.35f, 0.62f)
             val seat = seatBmp ?: layer(1080f, 810f, 540f, 760f) { art.drawSeatLayer(it, deity) }.also { seatBmp = it }
             drawArtLayer(canvas, seat, cx - 540f * s, seatY - 760f * s, cx + 540f * s, seatY + 50f * s, 1f - ramp(ease, 0.45f, 0.85f))
 
-            var figure = figureBmp
-            if (figure == null || figureClosed != eyesClosed) {
-                figure?.recycle()
-                figure = layer(1000f, 1150f, 500f, 1100f) { art.drawFigure(it, deity, eyesClosed) }
-                figureBmp = figure
-                figureClosed = eyesClosed
-            }
+            val body = bodyBmp ?: layer(1000f, 1150f, 500f, 1100f) { art.drawFigureBodyOnly(it, deity) }.also { bodyBmp = it }
+            val head = headBmp ?: layer(680f, 660f, 340f, 1080f) { art.drawHeadNoEyes(it, deity) }.also { headBmp = it }
+
             // lean back towards the pillow while fading into the resting pose
             val tilt = ramp(ease, 0.05f, 0.7f)
+            val breathScaleY = 1f + 0.010f * sin(t * 1.15f)
             canvas.save()
             canvas.translate(cx - 140f * s * tilt, seatY - 200f * s + 50f * s * tilt)
             canvas.rotate(-34f * tilt)
-            drawArtLayer(canvas, figure, -500f * s, -900f * s, 500f * s, 250f * s, 1f - ramp(ease, 0.35f, 0.62f))
+            canvas.scale(1f, breathScaleY)
+
+            // Draw torso + limbs
+            drawArtLayer(canvas, body, -500f * s, -900f * s, 500f * s, 250f * s, bodyAlpha)
+
+            // Dynamic abhaya blessing palm glow & subtle lift!
+            if (ease < 0.1f && blessingPulse > 0.02f) {
+                canvas.save()
+                canvas.translate(0f, 200f * s)
+                canvas.scale(s, s)
+                val lift = sin(blessingPulse * PI.toFloat()) * 18f
+                art.drawDynamicBlessingGlow(canvas, deity, blessingPulse, lift)
+                canvas.restore()
+            }
+
+            // Head & crown layer rotates/nods gently toward taps, bells, diyas, or aarti thali!
+            canvas.save()
+            canvas.translate(0f, -400f * s + nodOffsetY)
+            canvas.rotate(headTiltDeg * (1f - tilt))
+            canvas.translate(0f, 400f * s)
+            drawArtLayer(canvas, head, -340f * s, -880f * s, 340f * s, -220f * s, bodyAlpha)
+
+            // Crisp live gaze eyes & serene blinking right over the head layer!
+            if (bodyAlpha > 0.05f) {
+                canvas.save()
+                canvas.translate(0f, 200f * s)
+                canvas.scale(s, s)
+                art.drawLiveEyes(canvas, deity, lookX, lookY, eyesClosed, blessingPulse)
+                canvas.restore()
+            }
+            canvas.restore()
+
+            // Respectful deity-specific divine accent sparkles
+            if (ease < 0.08f && (blessingPulse > 0.1f || isAarti())) {
+                drawDeitySacredAccent(canvas, t, s)
+            }
+
             canvas.restore()
         }
 
         if (ease > 0.42f) {
             val rest = reclineBmp ?: layer(1260f, 760f, 630f, 720f) { art.drawRecline(it, deity) }.also { reclineBmp = it }
-            // a touch smaller than the seated art, so the bed never runs off a narrow phone
             val rs = min(s, w / 1270f)
-            drawArtLayer(canvas, rest, cx - 630f * rs, seatY - 720f * rs, cx + 630f * rs, seatY + 40f * rs, ramp(ease, 0.42f, 0.74f))
+            // Subtle peaceful breathing while resting
+            canvas.save()
+            canvas.translate(cx, seatY)
+            canvas.scale(1f, 1f + 0.008f * sin(t * 0.9f))
+            drawArtLayer(canvas, rest, -630f * rs, -720f * rs, 630f * rs, 40f * rs, ramp(ease, 0.42f, 0.74f))
+            canvas.restore()
+        }
+    }
+
+    private fun drawDeitySacredAccent(canvas: Canvas, t: Float, s: Float) {
+        val pulse = max(blessingPulse, if (isAarti()) 0.35f + 0.25f * sin(t * 2.4f) else 0f)
+        if (pulse <= 0.05f) return
+        val a = (pulse.coerceIn(0f, 1f) * 180f).toInt()
+        when (deity) {
+            "narayan", "durga" -> {
+                // Soft golden halo spin around Sudarshan Chakra
+                val cx = (if (deity == "narayan") -305f else -285f) * s
+                val cy = (if (deity == "narayan") -512f else -600f) * s
+                line.color = Color.argb(a, 255, 224, 110)
+                line.strokeWidth = 5f * s
+                canvas.save()
+                canvas.translate(cx, cy)
+                canvas.rotate(t * 90f)
+                canvas.drawArc(-62f * s, -62f * s, 62f * s, 62f * s, 0f, 110f, false, line)
+                canvas.drawArc(-62f * s, -62f * s, 62f * s, 62f * s, 180f, 110f, false, line)
+                canvas.restore()
+            }
+            "lakshmi" -> {
+                // Gentle golden lotus/coin shimmer drifting from varada mudra
+                fill.color = Color.argb(a, 255, 222, 100)
+                for (i in 0..3) {
+                    val p = (t * 0.8f + i * 0.25f) % 1f
+                    canvas.drawCircle((-215f + sin(p * 6f + i) * 28f) * s, (-100f + p * 180f) * s, (8f + (1f - p) * 6f) * s, fill)
+                }
+            }
+            "krishna", "saraswati" -> {
+                // Subtle golden musical sparkles drifting from flute / veena
+                text.color = Color.argb(a, 255, 232, 150)
+                text.textSize = 42f * s
+                val drift = (t * 0.65f) % 1f
+                canvas.drawText("♪", (240f + sin(t * 2f) * 20f) * s, (-380f - drift * 120f) * s, text)
+            }
         }
     }
 
@@ -1240,6 +1541,40 @@ class OrbiTempleScene {
         text.color = 0xFFFFE9A6.toInt()
         text.textSize = unit * 0.036f
         canvas.drawText("🌙 Shayan: darshan ke liye touch karein", cx, y + unit * 0.010f, text)
+    }
+
+    private fun drawSacredMotes(canvas: Canvas, dt: Float) {
+        for (m in sacredMotes) {
+            if (!m.active) continue
+            m.x += m.vx * dt
+            m.y += m.vy * dt
+            m.vy -= unit * 0.02f * dt
+            m.life -= dt * 0.9f
+            if (m.life <= 0f) { m.active = false; continue }
+            val a = (m.life.coerceIn(0f, 1f) * 235f).toInt()
+            fill.color = Color.argb(a / 2, 255, 224, 130)
+            canvas.drawCircle(m.x, m.y, m.size * 2.2f * m.life, fill)
+            fill.color = Color.argb(a, 255, 250, 215)
+            canvas.drawCircle(m.x, m.y, m.size * m.life, fill)
+        }
+    }
+
+    private fun drawStatusToast(canvas: Canvas) {
+        if (statusToastTimer <= 0f || statusToast.isEmpty()) return
+        val alpha = min(1f, statusToastTimer * 1.4f)
+        val cx = w * 0.5f
+        val y = h * 0.125f
+        text.textSize = unit * 0.035f
+        val pw = max(unit * 0.42f, text.measureText(statusToast) + unit * 0.09f)
+        val ph = unit * 0.072f
+        fill.color = Color.argb((alpha * 200f).toInt(), 28, 14, 34)
+        rect.set(cx - pw * 0.5f, y - ph * 0.5f, cx + pw * 0.5f, y + ph * 0.5f)
+        canvas.drawRoundRect(rect, ph * 0.5f, ph * 0.5f, fill)
+        line.color = Color.argb((alpha * 190f).toInt(), 242, 193, 78)
+        line.strokeWidth = unit * 0.004f
+        canvas.drawRoundRect(rect, ph * 0.5f, ph * 0.5f, line)
+        text.color = Color.argb((alpha * 255f).toInt(), 255, 240, 195)
+        canvas.drawText(statusToast, cx, y + ph * 0.16f, text)
     }
 
     // ------------------------------------------------------------------ home screen sound question

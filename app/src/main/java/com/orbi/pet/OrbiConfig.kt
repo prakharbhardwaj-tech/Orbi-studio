@@ -69,7 +69,7 @@ object OrbiConfig {
     fun defaultJson(): JSONObject = JSONObject().apply {
         put("petCategory", "animals")
         put("petType", "orbi")
-        put("worldTheme", "auto")        // auto | city | beach | ocean | temple
+        put("worldTheme", "auto")        // auto | city | garden | beach | ocean | temple
         put("gender", "neutral")
         put("vibe", "cute")
         put("skin", "natural")
@@ -92,10 +92,15 @@ object OrbiConfig {
         put("weatherOverride", "live")   // live | sunny | cloudy | rain | storm | snow | fog
         put("seasonOverride", "auto")    // auto | spring | summer | monsoon | winter
         put("autoSummerBeach", true)     // Switch backdrop toward Summer Beach when sunny & hot
+        put("autoGardenRoutine", true)   // Visit lush Garden automatically during morning/evening walks
         put("weatherAudioNudge", true)   // Orbi slides aside & points to Rain/Audio toggle pill
         put("cityName", "New Delhi")
         put("cityLat", 28.6139)
         put("cityLon", 77.2090)
+        // Daily autonomous life routines & friend meetups
+        put("routineOverride", "auto")   // auto | chai_morning | exercise | garden_walk | lunch | play | chai_evening | stroll | relax | sleep
+        put("enableMeetups", true)       // Friends occasionally visit for 3s greeting!
+        put("ecoMode", "auto")           // auto | eco | balanced | smooth
         // Devotion Temple (Garbhagriha)
         put("templeDeity", "ganesh")
         put("templePhase", "auto")       // auto | darshan | morning | bhog | sandhya | night | shayan
@@ -106,6 +111,6 @@ object OrbiConfig {
         put("templeShayan", OrbiTempleScene.DEFAULT_SHAYAN)
         put("templeAnswerKey", "")
         put("templeAnswerYes", false)
-        put("templePhotoStamp", 0)
+        put("templePhotoStamp", 0L)
     }
 }

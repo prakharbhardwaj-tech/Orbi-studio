@@ -35,7 +35,8 @@ class OrbiWorldCache {
 
     fun ensureWorld(worldKey: String, skyKey: String, season: String, uiStyle: String, screenW: Int, screenH: Int) {
         if (screenW <= 0 || screenH <= 0) return
-        val fullKey = "$worldKey|$skyKey|$season|$uiStyle|${screenW}x$screenH"
+        val maxW = OrbiPerformanceProfile.maxWorldBitmapWidth()
+        val fullKey = "$worldKey|$skyKey|$season|$uiStyle|${screenW}x$screenH|$maxW"
         if (fullKey == cachedKey && farBitmap != null && midBitmap != null && nearBitmap != null) {
             return
         }
@@ -44,13 +45,14 @@ class OrbiWorldCache {
 
         layerTopFrac = when (worldKey) {
             "ocean" -> 0.0f
+            "garden" -> 0.48f
             "beach" -> 0.54f
             else -> 0.52f
         }
         val bandH = (screenH * (1f - layerTopFrac)).coerceAtLeast(64f)
 
-        // Cap bitmap width modestly for tablets to keep memory & GPU bandwidth silky light
-        val scale = (960f / screenW.toFloat()).coerceAtMost(1.0f)
+        // Cap bitmap width modestly based on Eco/Balanced/Smooth profile for cool temps & Android 8/9 safety
+        val scale = (maxW.toFloat() / screenW.toFloat()).coerceAtMost(1.0f)
         val bmpW = (screenW * scale * 1.08f).toInt().coerceAtLeast(64)
         val bmpH = (bandH * scale).toInt().coerceAtLeast(64)
         overscanPx = screenW * 0.04f
@@ -68,6 +70,11 @@ class OrbiWorldCache {
             val hf = bmpH.toFloat()
 
             when (worldKey) {
+                "garden" -> {
+                    renderGardenFar(cFar, wf, hf, skyKey, season)
+                    renderGardenMid(cMid, wf, hf, skyKey, season)
+                    renderGardenNear(cNear, wf, hf, skyKey, season)
+                }
                 "beach" -> {
                     renderBeachFar(cFar, wf, hf, skyKey)
                     renderBeachMid(cMid, wf, hf, skyKey)
@@ -527,6 +534,141 @@ class OrbiWorldCache {
             close()
         }, paint)
         paint.shader = null
+    }
+
+    private fun renderGardenFar(canvas: Canvas, W: Float, H: Float, skyKey: String, season: String) {
+        val isNight = isDarkSky(skyKey)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = when {
+                isNight -> 0xFF0E2936.toInt()
+                skyKey == "sunset" -> 0xFF4C3A57.toInt()
+                season == "winter" -> 0xFF7B9EB2.toInt()
+                else -> 0xFF3FA074.toInt()
+            }
+        }
+        val path = Path().apply {
+            moveTo(0f, H)
+            lineTo(0f, H * 0.42f)
+            cubicTo(W * 0.24f, H * 0.16f, W * 0.48f, H * 0.50f, W * 0.72f, H * 0.24f)
+            quadTo(W * 0.88f, H * 0.14f, W, H * 0.36f)
+            lineTo(W, H)
+            close()
+        }
+        canvas.drawPath(path, p)
+    }
+
+    private fun renderGardenMid(canvas: Canvas, W: Float, H: Float, skyKey: String, season: String) {
+        val isNight = isDarkSky(skyKey)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = when {
+                isNight -> 0xFF0E3832.toInt()
+                skyKey == "sunset" -> 0xFF355E4B.toInt()
+                season == "winter" -> 0xFF9AC0AD.toInt()
+                else -> 0xFF4CB963.toInt()
+            }
+        }
+        canvas.drawPath(Path().apply {
+            moveTo(0f, H)
+            lineTo(0f, H * 0.54f)
+            cubicTo(W * 0.28f, H * 0.36f, W * 0.62f, H * 0.60f, W, H * 0.42f)
+            lineTo(W, H)
+            close()
+        }, p)
+        // Picket fence
+        p.color = if (isNight) 0x8894A3B8.toInt() else 0xCCF5F1E3.toInt()
+        var fx = 0f
+        while (fx < W) {
+            canvas.drawRect(fx, H * 0.61f, fx + 9f, H * 0.70f, p)
+            fx += 28f
+        }
+        // Blossom / lush trees
+        val leaf1 = when {
+            season == "spring" -> if (isNight) 0xFF915B7E.toInt() else 0xFFF7A8C4.toInt()
+            isNight -> 0xFF1A5745.toInt()
+            else -> 0xFF2B9348.toInt()
+        }
+        val leaf2 = when {
+            season == "spring" -> if (isNight) 0xFFBD80A7.toInt() else 0xFFFFD1E3.toInt()
+            isNight -> 0xFF2B7A5D.toInt()
+            else -> 0xFF55A630.toInt()
+        }
+        for (xf in floatArrayOf(0.10f, 0.24f, 0.76f, 0.90f)) {
+            val tx = W * xf
+            val ty = H * 0.52f
+            p.color = if (isNight) 0xFF3B2820.toInt() else 0xFF6F4E37.toInt()
+            canvas.drawRect(tx - 10f, ty, tx + 10f, ty + H * 0.18f, p)
+            p.color = leaf1
+            canvas.drawCircle(tx, ty - 18f, 52f, p)
+            canvas.drawCircle(tx - 36f, ty + 8f, 36f, p)
+            canvas.drawCircle(tx + 36f, ty + 8f, 36f, p)
+            p.color = leaf2
+            canvas.drawCircle(tx - 14f, ty - 32f, 26f, p)
+        }
+        // Wooden park bench
+        val bx = W * 0.66f
+        val by = H * 0.67f
+        p.color = if (isNight) 0xFF432A1F.toInt() else 0xFF8B5A2B.toInt()
+        canvas.drawRoundRect(RectF(bx - 52f, by, bx + 52f, by + 10f), 4f, 4f, p)
+        canvas.drawRoundRect(RectF(bx - 52f, by - 22f, bx + 52f, by - 12f), 4f, 4f, p)
+        canvas.drawRect(bx - 42f, by - 24f, bx - 34f, by + 32f, p)
+        canvas.drawRect(bx + 34f, by - 24f, bx + 42f, by + 32f, p)
+    }
+
+    private fun renderGardenNear(canvas: Canvas, W: Float, H: Float, skyKey: String, season: String) {
+        val isNight = isDarkSky(skyKey)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.shader = LinearGradient(
+            0f, H * 0.66f, 0f, H,
+            if (isNight) 0xFF12463A.toInt() else 0xFF5DC46A.toInt(),
+            if (isNight) 0xFF0A2822.toInt() else 0xFF2E7D43.toInt(),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawPath(Path().apply {
+            moveTo(0f, H)
+            lineTo(0f, H * 0.70f)
+            quadTo(W * 0.5f, H * 0.63f, W, H * 0.70f)
+            lineTo(W, H)
+            close()
+        }, p)
+        p.shader = null
+        // Stepping path
+        p.color = if (isNight) 0xFF4B5563.toInt() else 0xFFD6C7A9.toInt()
+        canvas.drawPath(Path().apply {
+            moveTo(W * 0.10f, H * 0.90f)
+            quadTo(W * 0.5f, H * 0.80f, W * 0.90f, H * 0.90f)
+            lineTo(W * 0.96f, H * 0.98f)
+            quadTo(W * 0.5f, H * 0.92f, W * 0.04f, H * 0.98f)
+            close()
+        }, p)
+        // Wildflowers
+        val fCols = if (season == "spring") {
+            intArrayOf(0xFFFF99C8.toInt(), 0xFFFFD166.toInt(), 0xFFA0C4FF.toInt(), 0xFFFFFFFF.toInt())
+        } else {
+            intArrayOf(0xFFFF9800.toInt(), 0xFFFFD54F.toInt(), 0xFFEC407A.toInt(), 0xFFFCE4EC.toInt())
+        }
+        val rng = Random(77)
+        for (i in 0 until 24) {
+            val flx = W * (0.04f + (i / 24f) * 0.92f + rng.nextFloat() * 0.02f)
+            val fly = H * (0.76f + if (i % 3 == 0) 0.16f else 0.02f + rng.nextFloat() * 0.04f)
+            p.color = fCols[i % fCols.size]
+            canvas.drawCircle(flx, fly, 6.5f, p)
+            p.color = 0xFFFFF8E1.toInt()
+            canvas.drawCircle(flx, fly, 2.5f, p)
+        }
+        // Garden lantern
+        val lx = W * 0.17f
+        val ly = H * 0.72f
+        val lp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (isNight) 0xFF334155.toInt() else 0xFF5D4037.toInt()
+            strokeWidth = 6f
+        }
+        canvas.drawLine(lx, ly + 20f, lx, ly - 58f, lp)
+        if (isNight || skyKey == "sunset") {
+            p.color = 0x44FFD43B
+            canvas.drawCircle(lx, ly - 64f, 34f, p)
+        }
+        p.color = if (isNight || skyKey == "sunset") 0xFFFFE082.toInt() else 0xFFFFF3C4.toInt()
+        canvas.drawRoundRect(RectF(lx - 9f, ly - 74f, lx + 9f, ly - 54f), 5f, 5f, p)
     }
 
     fun release() {

@@ -9,10 +9,12 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.ImageDecoder
 import android.location.LocationManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
@@ -53,11 +55,32 @@ class MainActivity : AppCompatActivity() {
     private var downloadStartedExternally = false
 
     private val worldOptions = listOf(
-        "auto" to "✨ Auto (Weather)",
+        "auto" to "✨ Auto (Smart)",
+        "garden" to "🌿 Garden Park",
         "city" to "🏙️ 3D City",
         "beach" to "🏖️ Summer Beach",
         "ocean" to "🌊 Ocean Reef",
         "temple" to "🛕 Mandir"
+    )
+
+    private val routineOptions = listOf(
+        "auto" to "🕒 Live Clock",
+        "chai_morning" to "☕ Morning Chai",
+        "exercise" to "🤸 Exercise",
+        "garden_walk" to "🌿 Garden Walk",
+        "lunch" to "🍱 Lunch",
+        "play" to "⚽ Playtime",
+        "chai_evening" to "🍵 Evening Chai",
+        "stroll" to "🌆 Stroll",
+        "relax" to "📖 Relax",
+        "sleep" to "😴 Sleep"
+    )
+
+    private val ecoOptions = listOf(
+        "auto" to "🤖 Auto Cool",
+        "eco" to "🔋 Ultra Eco",
+        "balanced" to "⚖️ Balanced",
+        "smooth" to "✨ Smooth Max"
     )
 
     private val deityOptions = listOf(
@@ -355,30 +378,22 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showHelpDialog() {
+        val compat = OrbiPerformanceProfile.androidCompatSummary()
         val helpMessage = """
-            ✨ ORBI v4.5.0 (Devotion Mandir):
-            • Pets tab → Backdrop → 🛕 Mandir: 9 deities, live weather khidki, aarti routine
-            • Ghanti aur bujhe diye par tap karein, screen tap se Pushpa Varsha
-            • Shayan mein parde band; touch karte hi darshan
-            • Full-Body 3D Animals, Birds Pack (Sparrow, Owl, Parrot, Peacock, Eagle, Penguin) & Ocean Fishes
-            • Orbi Cute Pop-Out Limbs + 3-Layer 3D Parallax City & Summer Beach
-            • Interactive Popping Bubbles: Seedha bubble par tap karke phodo!
-            • Live Weather + Rain Music Pill: Baarish ya Snow ke waqt character side hokar Audio Toggle dikhata hai.
+            ✨ ORBI v5.0.0 (Living Devotion & Daily Companion):
+            • Active Mode: $compat
+            • Mandir Darshan: 9 Deities ab aapke touch ko dekhte hain, sar jhukate hain, aur Abhaya Ashirwad mudra + Pushpa Varsha dete hain!
+            • Subah 6:00 AM Aarti: Samay hote hi saare diye jalte hain, ghanti bajti hai, aur Bhagwan aarti thali dekhte hue muskurate hain.
+            • Daily Routines: Subah Chai ☕, Exercise 🤸, Garden Walk 🌿, Dopahar Lunch 🍱, Playtime ⚽, Shaam ki Chai 🍵 aur Sleep 😴!
+            • Friend Meetups: Doosra character beech-beech mein aakar milta hai, wave karta hai aur chala jaata hai (ya "👋 Friend" button dabayein!).
+            • Battery & Heating Guard: Idle mein ~15-26 FPS, Sleep mein ~6-10 FPS, screen off par 0% CPU. Android 8.0 se Android 17+ tak compatible!
 
             ─────────────────────
 
-            🛠️ Troubleshooting & Low-Heat Tips:
-
-            1. Sabse Best Fix — Restart Phone:
-               Agar kabhi wallpaper ruke ya glitch kare, toh Power Off / Restart se graphics memory refresh hoti hai.
-
-            2. Dobara Set Karein:
-               Neeche golden "Set ORBI as Live Wallpaper" button phir se dabayein.
-
-            3. Battery Saver Se Chhoot:
-               "App Battery Settings" kholkar Battery → Unrestricted chunein.
-            4. Heating & Battery Protection:
-               App shaant samay ~20-30 FPS par chal kar phone thanda rakhta hai aur touch karte hi full smooth speed par aa jaata hai.
+            🛠️ Troubleshooting:
+            1. Agar wallpaper kabhi ruke, neeche golden "Set ORBI as Live Wallpaper" button phir se dabayein.
+            2. Battery Saver mein Ultra Eco mode phone ko bilkul thanda rakhta hai.
+            3. Smooth Max mode sirf plugged-in ya flagship phones/tablets ke liye chunein.
         """.trimIndent()
 
         MaterialAlertDialogBuilder(this)
@@ -591,11 +606,31 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnMoodLove).setOnClickListener { bounceTap(it); previewStage.triggerQuickMood("love") }
         findViewById<View>(R.id.btnMoodFlip).setOnClickListener { bounceTap(it); previewStage.triggerQuickMood("flip") }
         findViewById<View>(R.id.btnMoodSleep).setOnClickListener { bounceTap(it); previewStage.triggerQuickMood("sleep") }
+        findViewById<View>(R.id.btnMoodFriend).setOnClickListener { bounceTap(it); previewStage.triggerFriendMeetup() }
 
         populateChips(findViewById(R.id.chipGroupWorld), worldOptions, config.optString("worldTheme", "auto")) {
             updateConfig("worldTheme", it)
             refreshTempleVisibility()
             refreshBadges()
+        }
+
+        populateChips(findViewById(R.id.chipGroupRoutine), routineOptions, config.optString("routineOverride", "auto")) {
+            updateConfig("routineOverride", it)
+        }
+        val switchEnableMeetups = findViewById<SwitchMaterial>(R.id.switchEnableMeetups)
+        switchEnableMeetups.isChecked = config.optBoolean("enableMeetups", true)
+        switchEnableMeetups.setOnCheckedChangeListener { _, checked -> updateConfig("enableMeetups", checked) }
+
+        val switchAutoGarden = findViewById<SwitchMaterial>(R.id.switchAutoGarden)
+        switchAutoGarden.isChecked = config.optBoolean("autoGardenRoutine", true)
+        switchAutoGarden.setOnCheckedChangeListener { _, checked -> updateConfig("autoGardenRoutine", checked) }
+
+        val tvEcoSummary = findViewById<TextView>(R.id.tvEcoSummary)
+        tvEcoSummary.text = "Device Mode: ${OrbiPerformanceProfile.androidCompatSummary()}"
+        populateChips(findViewById(R.id.chipGroupEcoMode), ecoOptions, config.optString("ecoMode", "auto")) {
+            updateConfig("ecoMode", it)
+            OrbiPerformanceProfile.setUserPreference(it)
+            tvEcoSummary.text = "Device Mode: ${OrbiPerformanceProfile.androidCompatSummary()}"
         }
 
         val initialPet = config.optString("petType", "orbi")
@@ -809,35 +844,49 @@ class MainActivity : AppCompatActivity() {
     private fun refreshTempleVisibility() {
         val inTemple = config.optString("worldTheme", "auto") == "temple"
         findViewById<View>(R.id.cardTemple).visibility = if (inTemple) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.cardRoutine).visibility = if (inTemple) View.GONE else View.VISIBLE
         findViewById<TextView>(R.id.tvPreviewHint).text =
-            if (inTemple) "Ghanti & Diya tap karein" else "Pop Bubbles • 2× Flip"
+            if (inTemple) "Tap Deity, Bell & Diya" else "Tap Eyes • 2× Flip"
         findViewById<TextView>(R.id.btnPreviewCycle).text = if (inTemple) "🌸 Pushpa Varsha" else "🎭 Test Trick"
         findViewById<TextView>(R.id.btnMoodHappy).text = if (inTemple) "🌸 Pushpa" else "😊 Happy"
         findViewById<TextView>(R.id.btnMoodLove).text = if (inTemple) "🪔 Deep" else "💖 Love"
         findViewById<TextView>(R.id.btnMoodFlip).text = if (inTemple) "🔔 Ghanti" else "🤸 Flip"
         findViewById<TextView>(R.id.btnMoodSleep).text = if (inTemple) "🌙 Parda" else "😴 Sleep"
+        findViewById<TextView>(R.id.btnMoodFriend).text = if (inTemple) "🙏 Aarti" else "👋 Friend"
     }
 
-    /** Copies the chosen image into private storage, downscaled so it stays light. */
+    /** Copies the chosen image into private storage, downscaled safely on Android 8.0 → 17+. */
     private fun saveTemplePhoto(uri: Uri) {
         val deity = config.optString("templeDeity", "ganesh")
         Thread {
             var ok = false
             try {
-                // ImageDecoder also applies the photo's rotation (EXIF)
-                val source = ImageDecoder.createSource(contentResolver, uri)
-                val bmp = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-                    val longest = maxOf(info.size.width, info.size.height)
-                    if (longest > 1200) {
-                        val k = 1200f / longest
-                        decoder.setTargetSize((info.size.width * k).toInt(), (info.size.height * k).toInt())
+                val bmp: Bitmap? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    val source = ImageDecoder.createSource(contentResolver, uri)
+                    ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                        val longest = maxOf(info.size.width, info.size.height)
+                        if (longest > 1200) {
+                            val k = 1200f / longest
+                            decoder.setTargetSize((info.size.width * k).toInt(), (info.size.height * k).toInt())
+                        }
+                        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                     }
-                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                } else {
+                    // Android 8.0 / 8.1 (API 26–27) safe downsampling fallback
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                    var sample = 1
+                    val longest = maxOf(bounds.outWidth, bounds.outHeight)
+                    while (longest / sample > 1200) sample *= 2
+                    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                    contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
                 }
-                OrbiTempleScene.photoFile(filesDir, deity).outputStream().use {
-                    ok = bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
+                if (bmp != null) {
+                    OrbiTempleScene.photoFile(filesDir, deity).outputStream().use {
+                        ok = bmp.compress(Bitmap.CompressFormat.PNG, 95, it)
+                    }
+                    bmp.recycle()
                 }
-                bmp.recycle()
             } catch (_: Exception) {
             }
             runOnUiThread {

@@ -58,7 +58,10 @@ class OrbiCreatureRenderer {
         val pointingSide: Int,     // -1 pointing left, 0 none, +1 pointing right
         val bodyBlend: Float,      // 0..1 smooth torso fade/scale on wake-sleep
         val lightningFlash: Float, // 0..1 storm startle flash
-        val timeSec: Float
+        val timeSec: Float,
+        val routineKey: String = "garden_walk",
+        val isVisitor: Boolean = false,
+        val propSide: Int = 0
     )
 
     val petNatural = mapOf(
@@ -233,8 +236,8 @@ class OrbiCreatureRenderer {
             canvas.drawCircle(0f, 0f, 180f, fillPaint)
             fillPaint.shader = null
             canvas.restore()
-        } else if (p.auraGlow && !p.sleeping && !isClassic) {
-            // 2. Ambient Breathing 3D Aura Ring behind companion
+        } else if (p.auraGlow && !p.sleeping && !isClassic && !OrbiPerformanceProfile.isEco()) {
+            // 2. Ambient Breathing 3D Aura Ring behind companion (skipped in Eco mode to stay cool)
             val auraPulse = 1f + sin(p.timeSec * 2.1f) * 0.055f
             canvas.save()
             canvas.translate(drawX, drawY)
@@ -249,6 +252,11 @@ class OrbiCreatureRenderer {
             canvas.drawArc(tempRect, 15f, 60f, false, strokePaint)
             canvas.drawArc(tempRect, 195f, 60f, false, strokePaint)
             canvas.restore()
+        }
+
+        // 2b. Routine background prop (fluttering butterfly / glowing firefly in garden!)
+        if (!p.isVisitor && !p.sleeping) {
+            drawRoutineProp(canvas, p, drawX, drawY, p.radius, beforePet = true)
         }
 
         // 3. Dynamic Ground Contact Shadow
@@ -280,12 +288,26 @@ class OrbiCreatureRenderer {
             canvas.scale(scale * p.squashX * flipX * sleepBreath, scale * p.squashY * (2f - sleepBreath))
             drawAquaticCreature(canvas, p, pal)
             canvas.restore()
+            if (!p.isVisitor && !p.sleeping) {
+                drawRoutineProp(canvas, p, drawX, drawY, p.radius, beforePet = false)
+            }
             return
         }
 
+        // Routine motion accents (exercise jumping bounce, chai sip tilt, lunch munch bob!)
+        val exJumpY = if (!p.sleeping && p.routineKey == "exercise" && !p.isVisitor) {
+            -abs(sin(p.timeSec * 5.2f)) * p.radius * 0.16f
+        } else 0f
+        val sipNod = if (!p.sleeping && (p.routineKey == "chai_morning" || p.routineKey == "chai_evening") && !p.isVisitor && sin(p.timeSec * 1.4f) > 0.65f) {
+            (sin(p.timeSec * 1.4f) - 0.65f) * 26f * p.facing
+        } else 0f
+        val munchNod = if (!p.sleeping && p.routineKey == "lunch" && !p.isVisitor) {
+            sin(p.timeSec * 6.5f) * 4f + 4f
+        } else 0f
+
         // 6. Orbi / Full-Body Animals / Birds Pack
         canvas.save()
-        canvas.translate(drawX, drawY)
+        canvas.translate(drawX, drawY + exJumpY)
         if (p.spinAngleDeg != 0f) {
             canvas.rotate(p.spinAngleDeg)
         } else if (p.sleeping) {
@@ -294,7 +316,7 @@ class OrbiCreatureRenderer {
             canvas.translate(0f, 10f)
         } else {
             val walkBobTilt = sin(p.walkPhase) * 3.8f * p.walkSpeedNorm
-            canvas.rotate(p.lookX * 4.0f + p.tiltDeg + walkBobTilt)
+            canvas.rotate(p.lookX * 4.0f + p.tiltDeg + walkBobTilt + sipNod + munchNod)
         }
 
         val scaleBreathX = if (p.sleeping) 1.04f * sleepBreath else 1f
@@ -364,6 +386,11 @@ class OrbiCreatureRenderer {
 
         canvas.restore() // headOffsetY
         canvas.restore() // main transform
+
+        // 7. Foreground routine props (steaming chai cup, food bowl, bouncing ball, exercise sparks!)
+        if (!p.isVisitor && !p.sleeping) {
+            drawRoutineProp(canvas, p, drawX, drawY, p.radius, beforePet = false)
+        }
     }
 
     private fun drawSleepCushion(canvas: Canvas, cx: Float, cy: Float, scale: Float, t: Float) {
@@ -1578,5 +1605,127 @@ class OrbiCreatureRenderer {
         tempPath.close()
         canvas.drawPath(tempPath, fillPaint)
         canvas.restore()
+    }
+
+    private val routineTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        isFakeBoldText = true
+    }
+
+    private fun drawRoutineProp(canvas: Canvas, p: DrawParams, cx: Float, cy: Float, r: Float, beforePet: Boolean) {
+        val t = p.timeSec
+        val side = if (p.propSide != 0) p.propSide.toFloat() else if (p.facing >= 0f) 1f else -1f
+        val fish = isFish(p.petType)
+        fillPaint.shader = null
+        strokePaint.shader = null
+        when (p.routineKey) {
+            "chai_morning", "chai_evening" -> {
+                if (beforePet) return
+                val s = sin(t * 1.4f)
+                val lift = if (s > 0.65f) (s - 0.65f) * r * 0.85f else 0f
+                val tx = cx + side * r * 1.18f
+                val ty = cy + r * 0.44f - lift
+                fillPaint.color = 0xFFFFF8E7.toInt()
+                tempRect.set(tx - r * 0.34f, ty + r * 0.14f, tx + r * 0.34f, ty + r * 0.28f)
+                canvas.drawOval(tempRect, fillPaint)
+                fillPaint.color = if (p.routineKey == "chai_morning") 0xFFC26A3E.toInt() else 0xFFFDE68A.toInt()
+                tempPath.reset()
+                tempPath.moveTo(tx - r * 0.22f, ty - r * 0.18f)
+                tempPath.lineTo(tx + r * 0.22f, ty - r * 0.18f)
+                tempPath.lineTo(tx + r * 0.16f, ty + r * 0.19f)
+                tempPath.lineTo(tx - r * 0.16f, ty + r * 0.19f)
+                tempPath.close()
+                canvas.drawPath(tempPath, fillPaint)
+                fillPaint.color = 0xFF9C5221.toInt()
+                tempRect.set(tx - r * 0.20f, ty - r * 0.23f, tx + r * 0.20f, ty - r * 0.12f)
+                canvas.drawOval(tempRect, fillPaint)
+                strokePaint.color = 0xAAFFFFFF.toInt()
+                strokePaint.strokeWidth = max(2f, r * 0.036f)
+                for (k in -1..1) {
+                    val sy = ty - r * 0.28f - ((t * 0.9f + k * 0.33f) % 1f) * r * 0.48f
+                    val sx = tx + k * r * 0.09f + sin(t * 3.5f + k) * r * 0.06f
+                    canvas.drawLine(sx, sy, sx + sin(t * 4f) * r * 0.05f, sy - r * 0.14f, strokePaint)
+                }
+            }
+            "lunch" -> {
+                if (beforePet) return
+                val bx = cx + side * r * 1.15f
+                val by = cy + r * 0.68f
+                fillPaint.color = if (fish) 0xFF67E8F9.toInt() else 0xFFEF4444.toInt()
+                tempPath.reset()
+                tempPath.moveTo(bx - r * 0.38f, by)
+                tempPath.lineTo(bx + r * 0.38f, by)
+                tempPath.lineTo(bx + r * 0.28f, by + r * 0.26f)
+                tempPath.lineTo(bx - r * 0.28f, by + r * 0.26f)
+                tempPath.close()
+                canvas.drawPath(tempPath, fillPaint)
+                fillPaint.color = 0xFFFFD166.toInt()
+                for (i in -2..2) {
+                    canvas.drawCircle(bx + i * r * 0.10f, by - r * 0.04f - abs(i % 2) * r * 0.05f, r * 0.09f, fillPaint)
+                }
+            }
+            "play" -> {
+                if (beforePet) return
+                val bounce = abs(sin(t * 4.2f))
+                val bx = cx + side * (r * 1.28f + sin(t * 2.1f) * r * 0.28f)
+                val by = cy + r * 0.72f - bounce * r * 0.90f
+                fillPaint.color = 0xFFEF4444.toInt()
+                canvas.drawCircle(bx, by, r * 0.24f, fillPaint)
+                fillPaint.color = 0xFFFDE047.toInt()
+                tempRect.set(bx - r * 0.24f, by - r * 0.08f, bx + r * 0.24f, by + r * 0.08f)
+                canvas.drawOval(tempRect, fillPaint)
+                fillPaint.color = 0xAAFFFFFF.toInt()
+                canvas.drawCircle(bx - r * 0.08f, by - r * 0.09f, r * 0.06f, fillPaint)
+            }
+            "exercise" -> {
+                if (beforePet) return
+                val dropY = -r * 0.45f + ((t * 1.5f) % 1f) * r * 0.35f
+                fillPaint.color = 0xCC38BDF8.toInt()
+                canvas.drawCircle(cx + side * r * 0.90f, cy + dropY, r * 0.08f, fillPaint)
+                routineTextPaint.textSize = r * 0.34f
+                routineTextPaint.color = 0xFFFFD43B.toInt()
+                canvas.drawText("⚡", cx - side * r * 0.98f, cy - r * 0.65f + sin(t * 6f) * r * 0.06f, routineTextPaint)
+            }
+            "garden_walk", "stroll" -> {
+                if (!beforePet || fish) return
+                val fx = cx + side * r * 1.24f + sin(t * 1.6f) * r * 0.38f
+                val fy = cy - r * 0.80f + cos(t * 2.8f) * r * 0.22f
+                if (p.routineKey == "stroll") {
+                    fillPaint.color = 0x55FDE047
+                    canvas.drawCircle(fx, fy, r * 0.16f, fillPaint)
+                    fillPaint.color = 0xFFFFF3A8.toInt()
+                    canvas.drawCircle(fx, fy, r * 0.06f, fillPaint)
+                } else {
+                    val wing = abs(sin(t * 12f)) * r * 0.14f + r * 0.04f
+                    fillPaint.color = 0xFFFF99C8.toInt()
+                    tempRect.set(fx - wing, fy - r * 0.09f, fx, fy + r * 0.09f)
+                    canvas.drawOval(tempRect, fillPaint)
+                    fillPaint.color = 0xFFFDE047.toInt()
+                    tempRect.set(fx, fy - r * 0.09f, fx + wing, fy + r * 0.09f)
+                    canvas.drawOval(tempRect, fillPaint)
+                }
+            }
+        }
+        fillPaint.alpha = 255
+        strokePaint.alpha = 255
+    }
+
+    /** Floating cute speech/emote bubble used during friend meetups! */
+    fun drawMeetupBubble(canvas: Canvas, x: Float, y: Float, emote: String, size: Float, alpha: Float) {
+        if (alpha <= 0.02f) return
+        val a = (alpha.coerceIn(0f, 1f) * 245f).toInt()
+        fillPaint.shader = null
+        strokePaint.shader = null
+        fillPaint.color = Color.argb(a, 255, 253, 245)
+        tempRect.set(x - size * 0.72f, y - size * 0.56f, x + size * 0.72f, y + size * 0.52f)
+        canvas.drawRoundRect(tempRect, size * 0.46f, size * 0.46f, fillPaint)
+        strokePaint.color = Color.argb((alpha * 220f).toInt(), 255, 212, 59)
+        strokePaint.strokeWidth = max(2f, size * 0.06f)
+        canvas.drawRoundRect(tempRect, size * 0.46f, size * 0.46f, strokePaint)
+        routineTextPaint.color = Color.argb(a, 20, 20, 35)
+        routineTextPaint.textSize = size * 0.58f
+        canvas.drawText(emote, x, y + size * 0.20f, routineTextPaint)
+        fillPaint.alpha = 255
+        strokePaint.alpha = 255
     }
 }

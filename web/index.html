@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#070b19" />
+  <meta name="description" content="ORBI v5.0.0 — Interactive Living Mandir (9 deities with gaze tracking, 6 AM aarti, blessing gestures) and daily-routine pets with friend meetups. Optimized for Android, tablets, and PCs." />
+  <meta id="orbiReleaseMeta" name="orbi-release" content='{"versionCode":20,"versionName":"5.0.0","apkUrl":"","notes":"• Living Devotion Mode: deities look at taps, blink, nod & give Abhaya Ashirwad\n• Auto 6:00 AM Subah Aarti welcome sequence\n• Daily Pet Routines: morning chai, exercise, lunch, playtime, evening chai & garden walk\n• Autonomous Friend Meetups (2-4s greeting)\n• Android 8.0–17+ eco thermal protection"}' />
+  <title>ORBI v5.0.0 — Living Mandir &amp; Daily Companion</title>
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./styles.css?v=5.0.1" />
+</head>
+<body>
+  <canvas id="stage" aria-label="ORBI Interactive Canvas"></canvas>
+
+  <header class="topbar" aria-label="ORBI Controls Header">
+    <div class="brand-group">
+      <div class="brand">
+        <h1 class="brand-title">ORBI</h1>
+      </div>
+      <div id="statusPill" class="status-pill" aria-live="polite">🙏 Ganesh Ji • DARSHAN</div>
+    </div>
+
+    <div class="top-actions">
+      <button id="btnZen" class="icon-btn" type="button" title="Hide UI for clean wallpaper mode (H)">✨<span class="btn-label-long"> Wallpaper Mode</span></button>
+      <button id="btnFullscreen" class="icon-btn" type="button" title="Toggle fullscreen">⛶</button>
+      <button id="btnToggleDrawer" class="icon-btn" type="button" title="Toggle settings drawer">⚙️ Studio</button>
+    </div>
+  </header>
+
+  <button class="icon-btn zen-exit" type="button" onclick="document.body.classList.remove('zen')">Show Controls (H)</button>
+
+  <aside id="drawer" class="drawer" aria-label="ORBI Customization Studio">
+    <section class="section">
+      <h2 class="section-title">🌍 World &amp; Mode</h2>
+      <div id="chipsWorld" class="chips"></div>
+    </section>
+
+    <section id="secMandir" class="section">
+      <h2 class="section-title">🛕 Living Mandir (9 Deities)</h2>
+      <span class="sub-label">Select Deity</span>
+      <div id="chipsDeity" class="chips"></div>
+
+      <span class="sub-label">Routine (Live Clock or Preview)</span>
+      <div id="chipsTemplePhase" class="chips"></div>
+
+      <span class="sub-label">Custom Deity Photo (Optional)</span>
+      <label class="file-btn" for="inpDeityPhoto">🖼️ Apni Photo Lagayein</label>
+      <input id="inpDeityPhoto" type="file" accept="image/*" hidden />
+      <button id="btnClearPhoto" class="chip" type="button" style="margin-top:6px;">↩️ Reset to ORBI Art</button>
+      <p class="hint">Screen par kahin bhi tap ya cursor move karein — Bhagwan us taraf dekhte hain, sar jhukate hain, aur Ashirwad dete hain!</p>
+    </section>
+
+    <section id="secCompanion" class="section" style="display:none;">
+      <h2 class="section-title">🐾 Companion &amp; Daily Routine</h2>
+      <span class="sub-label">Choose Character (19 Pets, Birds &amp; Ocean)</span>
+      <div id="chipsPet" class="chips"></div>
+
+      <span class="sub-label">Daily Life Schedule (Live or Test)</span>
+      <div id="chipsRoutine" class="chips"></div>
+
+      <span class="sub-label">Skin Color</span>
+      <div id="chipsSkin" class="chips"></div>
+
+      <label class="switch-row">
+        <span>👋 Friend Meetups (2–4s visit)</span>
+        <input id="chkMeetups" type="checkbox" checked />
+      </label>
+      <p class="hint">Subah chai, exercise, garden walk, lunch, playtime, shaam ki chai aur sleep — double-click se 360° flip!</p>
+    </section>
+
+    <section class="section">
+      <h2 class="section-title">🌦 Weather &amp; Audio</h2>
+      <div class="row">
+        <select id="selWeather" aria-label="Weather override">
+          <option value="sunny">☀️ Clear / Sunny</option>
+          <option value="cloudy">☁️ Cloudy</option>
+          <option value="rain">🌧️ Rain</option>
+          <option value="storm">⛈️ Storm</option>
+        </select>
+        <select id="selMusic" aria-label="Ambient music">
+          <option value="off">🔇 Audio Off</option>
+          <option value="auto">🌦️ Auto Sync</option>
+          <option value="aarti">🔔 Aarti Bell &amp; Shankh</option>
+          <option value="rain">🌧️ Rain Ambience</option>
+          <option value="lofi">🎹 Soft Lo-Fi</option>
+          <option value="musicbox">🎵 Chimes</option>
+          <option value="crickets">🦗 Night Breeze</option>
+        </select>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2 class="section-title">🔋 Battery &amp; Thermal Mode</h2>
+      <div id="chipsEco" class="chips"></div>
+      <p class="hint">Pauses automatically when tab is minimized or hidden (0% CPU). Keys: Space = Action, F = Friend, S = Sleep/Shayan, H = Hide UI.</p>
+    </section>
+  </aside>
+
+  <nav class="action-dock" aria-label="Quick Actions">
+    <button id="btnActHappy" class="dock-btn gold" type="button">🌸 Pushpa</button>
+    <button id="btnActDiya" class="dock-btn" type="button">🪔 Diya</button>
+    <button id="btnActBell" class="dock-btn" type="button">🔔 Ghanti</button>
+    <button id="btnActSleep" class="dock-btn" type="button">🌙 Parda</button>
+    <button id="btnActFriend" class="dock-btn mint" type="button">🙏 Aarti</button>
+  </nav>
+
+  <script src="./js/audio.js?v=5.0.1"></script>
+  <script src="./js/deity-art.js?v=5.0.1"></script>
+  <script src="./js/temple-scene.js?v=5.0.1"></script>
+  <script src="./js/worlds-pets.js?v=5.0.1"></script>
+  <script src="./js/app.js?v=5.0.1"></script>
+</body>
+</html>
