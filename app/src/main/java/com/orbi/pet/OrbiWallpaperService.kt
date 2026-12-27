@@ -19,7 +19,7 @@ class OrbiWallpaperService : WallpaperService() {
 
         private val mainHandler = Handler(Looper.getMainLooper())
         private val audioEngine = OrbiAudioEngine()
-        private val renderer = OrbiRenderer(audioEngine, this@OrbiWallpaperService)
+        private val renderer = OrbiRenderer(audioEngine)
 
         @Volatile private var isEngineVisible = false
         @Volatile private var hasValidSurface = false
@@ -40,9 +40,15 @@ class OrbiWallpaperService : WallpaperService() {
         override fun onCreate(surfaceHolder: SurfaceHolder?) {
             super.onCreate(surfaceHolder)
             setTouchEventsEnabled(true)
-            renderer.onTempleSoundToggle = { enabled -> OrbiConfig.updateSingleKey(this@OrbiWallpaperService, "templeSoundEnabled", enabled) }
             renderer.onMusicPillActivated = { chosenMode ->
                 OrbiConfig.updateSingleKey(this@OrbiWallpaperService, "musicMode", chosenMode)
+            }
+            renderer.templeImageDir = filesDir
+            renderer.onTempleSoundAnswer = { key, yes ->
+                val obj = OrbiConfig.getSettingsObj(this@OrbiWallpaperService)
+                obj.put("templeAnswerKey", key)
+                obj.put("templeAnswerYes", yes)
+                OrbiConfig.saveSettingsObj(this@OrbiWallpaperService, obj)
             }
             renderer.applyConfigJson(OrbiConfig.getSettingsJson(this@OrbiWallpaperService))
             renderer.applyWeatherState(OrbiWeatherEngine.loadCachedState(this@OrbiWallpaperService))

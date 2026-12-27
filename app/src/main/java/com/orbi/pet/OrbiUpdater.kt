@@ -95,13 +95,15 @@ object OrbiUpdater {
 
     private fun parseReleaseFromHtml(html: String): ReleaseInfo? {
         return try {
+            // The JSON inside content='...' is full of double quotes, so read up to the
+            // SAME quote that opened the attribute (group 1), not the first quote of any kind.
             val pattern = Pattern.compile(
-                """<meta[^>]*name=["']orbi-release["'][^>]*content=['"]([^'"]+)['"][^>]*>""",
-                Pattern.CASE_INSENSITIVE
+                """<meta[^>]*name=["']orbi-release["'][^>]*content=(["'])(.*?)\1""",
+                Pattern.CASE_INSENSITIVE or Pattern.DOTALL
             )
             val matcher = pattern.matcher(html)
             if (!matcher.find()) return null
-            val rawJson = matcher.group(1) ?: return null
+            val rawJson = matcher.group(2) ?: return null
             val safeJson = rawJson.replace("\r\n", "\\n").replace("\n", "\\n")
             val obj = JSONObject(safeJson)
             ReleaseInfo(

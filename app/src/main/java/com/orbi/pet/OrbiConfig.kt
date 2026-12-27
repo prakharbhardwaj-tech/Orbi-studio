@@ -68,11 +68,8 @@ object OrbiConfig {
 
     fun defaultJson(): JSONObject = JSONObject().apply {
         put("petCategory", "animals")
-        put("deityIndex", 0)
-        put("templeSoundEnabled", false)
-        put("templeRoutineOverride", "auto")
         put("petType", "orbi")
-        put("worldTheme", "auto")        // auto | city | beach | ocean
+        put("worldTheme", "auto")        // auto | city | beach | ocean | temple
         put("gender", "neutral")
         put("vibe", "cute")
         put("skin", "natural")
@@ -99,5 +96,16 @@ object OrbiConfig {
         put("cityName", "New Delhi")
         put("cityLat", 28.6139)
         put("cityLon", 77.2090)
+        // Devotion Temple (Garbhagriha)
+        put("templeDeity", "ganesh")
+        put("templePhase", "auto")       // auto | darshan | morning | bhog | sandhya | night | shayan
+        put("templeEffects", "ask")      // ask | on | off
+        put("templeMorning", OrbiTempleScene.DEFAULT_MORNING)
+        put("templeNoon", OrbiTempleScene.DEFAULT_NOON)
+        put("templeEvening", OrbiTempleScene.DEFAULT_EVENING)
+        put("templeShayan", OrbiTempleScene.DEFAULT_SHAYAN)
+        put("templeAnswerKey", "")
+        put("templeAnswerYes", false)
+        put("templePhotoStamp", 0)
     }
 }

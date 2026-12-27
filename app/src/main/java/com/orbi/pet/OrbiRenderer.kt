@@ -1,6 +1,5 @@
 package com.orbi.pet
 
-import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -22,7 +21,7 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.random.Random
 
-class OrbiRenderer(private val audioEngine: OrbiAudioEngine, context: Context) {
+class OrbiRenderer(private val audioEngine: OrbiAudioEngine) {
 
     private data class Star(
         val x: Float,
@@ -119,11 +118,21 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine, context: Context) {
     }
 
     private val worldCache = OrbiWorldCache()
-    private val templeRenderer = OrbiTempleRenderer(context.applicationContext)
     private val creatureRenderer = OrbiCreatureRenderer()
+    private val templeScene = OrbiTempleScene()
+
+    var templeImageDir: java.io.File?
+        get() = templeScene.imageDir
+        set(value) { templeScene.imageDir = value }
+
+    var onTempleSoundAnswer: ((key: String, yes: Boolean) -> Unit)?
+        get() = templeScene.onSoundAnswer
+        set(value) { templeScene.onSoundAnswer = value }
+
+    private val isTemple: Boolean
+        get() = worldTheme == "temple"
 
     var onMusicPillActivated: ((newMode: String) -> Unit)? = null
-    var onTempleSoundToggle: ((Boolean) -> Unit)? = null
 
     // Config state
     @Volatile private var petType = "orbi"
@@ -151,10 +160,6 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine, context: Context) {
     @Volatile private var seasonOverride = "auto"
     @Volatile private var autoSummerBeach = true
     @Volatile private var weatherAudioNudge = true
-    @Volatile private var petCategory = "animals"
-    @Volatile private var deityIndex = 0
-    @Volatile private var templeSoundEnabled = false
-    @Volatile private var templeRoutineOverride = "auto"
 
     @Volatile private var liveWeather = OrbiWeatherEngine.WeatherState(
         condition = "sunny",
@@ -380,10 +385,6 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine, context: Context) {
         try {
             val obj = JSONObject(rawJson)
             petType = obj.optString("petType", "orbi")
-            petCategory = obj.optString("petCategory", "animals")
-            deityIndex = obj.optInt("deityIndex", 0).coerceIn(0, 11)
-            templeSoundEnabled = obj.optBoolean("templeSoundEnabled", false)
-            templeRoutineOverride = obj.optString("templeRoutineOverride", "auto")
             worldTheme = obj.optString("worldTheme", "auto")
             gender = obj.optString("gender", "neutral")
             vibe = obj.optString("vibe", "cute")
@@ -415,6 +416,8 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine, context: Context) {
             seasonOverride = obj.optString("seasonOverride", "auto")
             autoSummerBeach = obj.optBoolean("autoSummerBeach", true)
             weatherAudioNudge = obj.optBoolean("weatherAudioNudge", true)
+
+            templeScene.applyConfig(obj)
 
             syncResolvedAudio()
             lastActivityElapsedMs = SystemClock.elapsedRealtime()
@@ -467,11 +470,10 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine, context: Context) {
     }
 
     private fun syncResolvedAudio() {
-        if (petCategory == "devotion") {
-            val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-            val routine = templeRenderer.routine(hour, Calendar.getInstance().get(Calendar.MINUTE), templeRoutineOverride)
-            val templeMode = if (templeSoundEnabled && (routine == "morning" || routine == "evening")) "temple" else "off"
-            audioEngine.syncAmbient(templeMode, (musicVolume * 0.55f).coerceAtMost(0.30f), isVisible)
+        // Temple aarti bells/shankh only when the user has allowed it
+        if (isTemple && templeScene.wantsAartiSound()) {
+            val vol = if (musicVolume > 0.05f) musicVolume else 0.45f
+            audioEngine.syncAmbient("aarti", vol, isVisible)
             return
         }
         val targetMode = if (musicMode == "auto") {
@@ -491,6 +493,7 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine, context: Context) {
         if (visible) {
             lastFrameNanos = System.nanoTime()
             lastActivityElapsedMs = SystemClock.elapsedRealtime()
+            templeScene.onShown()
             syncResolvedAudio()
         } else {
             audioEngine.stopAmbient()
@@ -514,6 +517,7 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine, context: Context) {
      * while keeping tablets super cool and battery-friendly.
      */
     fun getTargetFrameIntervalMs(): Long {
+        if (isTemple) return templeScene.frameIntervalMs()
         if (isCurrentlySleeping() && spinTimer <= 0f && abs(orbiVy) < 1f) {
             return 42L // calm ~24 FPS sleep
         }
@@ -527,6 +531,11 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine, context: Context) {
     }
 
     fun triggerDemoTrick() {
+        if (isTemple) {
+            templeScene.quickAction("happy")
+            templeScene.quickAction("flip")
+            return
+        }
         lastActivityElapsedMs = SystemClock.elapsedRealtime()
         previewSleepTimer = 0f
         spinTimer = spinTotal
@@ -540,6 +549,10 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine, context: Context) {
     }
 
     fun triggerQuickMood(action: String) {
+        if (isTemple) {
+            templeScene.quickAction(action)
+            return
+        }
         lastActivityElapsedMs = SystemClock.elapsedRealtime()
         when (action) {
             "flip" -> triggerDemoTrick()
@@ -579,14 +592,10 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine, context: Context) {
     }
 
     fun onPointerDown(x: Float, y: Float) {
-        if (petCategory == "devotion") {
-            val action = templeRenderer.handleTap(x, y, max(1f, widthPx), max(1f, heightPx))
-            if (action == "sound") {
-                templeSoundEnabled = !templeSoundEnabled
-                onTempleSoundToggle?.invoke(templeSoundEnabled)
-                syncResolvedAudio()
-            }
+        if (isTemple) {
             lastActivityElapsedMs = SystemClock.elapsedRealtime()
+            templeScene.onTap(x, y)
+            if (templeScene.consumeAudioDirty()) syncResolvedAudio()
             return
         }
         lastActivityElapsedMs = SystemClock.elapsedRealtime()
@@ -671,6 +680,7 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine, context: Context) {
     }
 
     fun onPointerMove(x: Float, y: Float) {
+        if (isTemple) return
         lastActivityElapsedMs = SystemClock.elapsedRealtime()
         lookAtPoint(x, y, 1.4f)
         if (!isPointerDown) return
@@ -873,14 +883,21 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine, context: Context) {
         val dt = rawDt.coerceIn(0.001f, 0.033f)
         val t = (frameTimeNanos / 1_000_000_000.0).toFloat()
 
-        if (petCategory == "devotion") {
-            val cal = Calendar.getInstance()
-            val hour = cal.get(Calendar.HOUR_OF_DAY)
-            val routine = templeRenderer.routine(hour, Calendar.getInstance().get(Calendar.MINUTE), templeRoutineOverride)
-            val timeLabel = java.text.SimpleDateFormat("hh:mm a", java.util.Locale.getDefault()).format(cal.time)
-            templeRenderer.draw(canvas, W, H, deityIndex, resolveEffectiveWeather(), routine, templeSoundEnabled, timeLabel)
-            val shouldSound = templeSoundEnabled && (routine == "morning" || routine == "evening")
-            audioEngine.syncAmbient(if (shouldSound) "temple" else "off", (musicVolume * 0.55f).coerceAtMost(0.30f), isVisible)
+        if (isTemple) {
+            // Temple idles at low FPS, so it needs a wider dt clamp to keep real-time speed
+            val templeDt = rawDt.coerceIn(0.001f, 0.12f)
+            val templeWeather = resolveEffectiveWeather()
+            if (templeWeather == "storm") {
+                lightningTimer -= templeDt
+                if (lightningTimer <= 0f) {
+                    lightningFlash = 1f
+                    lightningTimer = 9f + rng.nextFloat() * 8f
+                }
+            }
+            if (lightningFlash > 0f) lightningFlash = max(0f, lightningFlash - templeDt * 3.0f)
+            templeScene.render(canvas, W, H, t, templeDt, templeWeather, lightningFlash)
+            if (templeScene.consumeAudioDirty()) syncResolvedAudio()
+            resetPaintStates()
             return
         }
 
@@ -1562,7 +1579,7 @@ class OrbiRenderer(private val audioEngine: OrbiAudioEngine, context: Context) {
     }
 
     fun release() {
+        templeScene.release()
         worldCache.release()
-        templeRenderer.release()
     }
 }

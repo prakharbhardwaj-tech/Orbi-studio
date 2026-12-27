@@ -47,8 +47,9 @@ class OrbiAudioEngine {
                 val loopSec = when (mode) {
                     "lofi" -> 8.0
                     "musicbox" -> 6.0
-                    "temple" -> 7.0
                     "crickets" -> 6.0
+                    // 8.0 s of bells + 0.18 s used up by the loop crossfade, so the rhythm never skips
+                    "aarti" -> 8.18
                     else -> 5.0
                 }
                 val numSamples = (sampleRate * loopSec).toInt()
@@ -58,8 +59,8 @@ class OrbiAudioEngine {
                     "rain" -> generateRain(raw, sampleRate)
                     "lofi" -> generateLofiPad(raw, sampleRate)
                     "musicbox" -> generateMusicBox(raw, sampleRate)
-                    "temple" -> generateTempleBells(raw, sampleRate)
                     "crickets" -> generateNightCrickets(raw, sampleRate)
+                    "aarti" -> generateAarti(raw, sampleRate)
                 }
 
                 // Seamless circular crossfade at loop seam
@@ -74,6 +75,7 @@ class OrbiAudioEngine {
                 val gainScale = when (mode) {
                     "rain" -> clampedVol * 0.32
                     "crickets" -> clampedVol * 0.24
+                    "aarti" -> clampedVol * 0.24
                     else -> clampedVol * 0.26
                 }
 
@@ -184,22 +186,6 @@ class OrbiAudioEngine {
         }
     }
 
-    private fun generateTempleBells(out: DoubleArray, sr: Int) {
-        // Soft, widely spaced brass-bell tones; deliberately restrained peak level.
-        val notes = doubleArrayOf(392.0, 523.25, 440.0)
-        for (i in out.indices) {
-            val t = i.toDouble() / sr
-            val slot = (t % 7.0)
-            val noteIndex = when { slot < 0.55 -> 0; slot in 2.25..2.80 -> 1; slot in 4.65..5.20 -> 2; else -> -1 }
-            if (noteIndex < 0) { out[i] = 0.0; continue }
-            val local = when (noteIndex) { 0 -> slot; 1 -> slot - 2.25; else -> slot - 4.65 }
-            val f = notes[noteIndex]
-            val env = (1.0 - (local / 0.58)).coerceIn(0.0, 1.0) * kotlin.math.exp(-local * 2.8)
-            val phase = 2.0 * PI * f * local
-            out[i] = (sin(phase) * 0.55 + sin(phase * 2.71) * 0.16 + sin(phase * 4.08) * 0.07) * env * 0.42
-        }
-    }
-
     private fun generateNightCrickets(out: DoubleArray, sr: Int) {
         val rng = Random(209)
         var breeze = 0.0
@@ -223,6 +209,34 @@ class OrbiAudioEngine {
                 sample += carrier * pEnv * 0.16
             }
             out[i] = sample.coerceIn(-1.0, 1.0)
+        }
+    }
+
+    /** Soft aarti loop: hand bell rhythm, one long shankh call and a low tanpura-like drone. */
+    private fun generateAarti(out: DoubleArray, sr: Int) {
+        val strike = 0.5
+        for (i in out.indices) {
+            val t = i.toDouble() / sr
+
+            val n = (t / strike).toInt()
+            val local = t - n * strike
+            val base = if (n % 2 == 0) 1180.0 else 1320.0
+            val accent = if (n % 4 == 0) 1.0 else 0.65
+            val bellEnv = (local / 0.004).coerceIn(0.0, 1.0) * exp(-local * 6.5)
+            val bell = (sin(2.0 * PI * base * local) * 0.55 +
+                sin(2.0 * PI * base * 2.76 * local) * 0.22 +
+                sin(2.0 * PI * base * 5.4 * local) * 0.08) * bellEnv * accent * 0.55
+
+            var shankh = 0.0
+            if (t in 0.3..3.3) {
+                val s = t - 0.3
+                val env = (s / 0.5).coerceIn(0.0, 1.0) * ((3.0 - s) / 0.7).coerceIn(0.0, 1.0)
+                val p = 2.0 * PI * 233.0 * s + sin(2.0 * PI * 5.0 * s) * 0.8
+                shankh = (sin(p) * 0.6 + sin(p * 2.0) * 0.28 + sin(p * 3.0) * 0.12) * env * 0.45
+            }
+
+            val drone = (sin(2.0 * PI * 130.0 * t) + sin(2.0 * PI * 195.0 * t) * 0.6) * 0.10
+            out[i] = (bell + shankh + drone).coerceIn(-1.0, 1.0)
         }
     }
 

@@ -8,7 +8,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
+import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.ImageDecoder
 import android.location.LocationManager
 import android.net.Uri
 import android.os.Bundle
@@ -20,6 +22,7 @@ import android.widget.EditText
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -53,14 +56,47 @@ class MainActivity : AppCompatActivity() {
         "auto" to "✨ Auto (Weather)",
         "city" to "🏙️ 3D City",
         "beach" to "🏖️ Summer Beach",
-        "ocean" to "🌊 Ocean Reef"
+        "ocean" to "🌊 Ocean Reef",
+        "temple" to "🛕 Mandir"
     )
+
+    private val deityOptions = listOf(
+        "ganesh" to "Shree Ganesh Ji",
+        "shiv" to "Shiv Ji",
+        "narayan" to "Shree Narayan",
+        "krishna" to "Shree Krishna",
+        "ram" to "Shree Ram",
+        "durga" to "Maa Durga",
+        "lakshmi" to "Maa Lakshmi",
+        "hanuman" to "Hanuman Ji",
+        "saraswati" to "Maa Saraswati"
+    )
+
+    private val templePhaseOptions = listOf(
+        "auto" to "🕒 Live Time",
+        "darshan" to "🙏 Darshan",
+        "morning" to "🌅 Subah Aarti",
+        "bhog" to "🍛 Dopahar Bhog",
+        "sandhya" to "🪔 Sandhya Aarti",
+        "night" to "🌙 Raat Prasad",
+        "shayan" to "😴 Shayan"
+    )
+
+    private val templeEffectOptions = listOf(
+        "ask" to "❓ Aarti par puchho",
+        "on" to "🔔 Effects On",
+        "off" to "🔇 Effects Off"
+    )
+
+    private val pickTemplePhoto =
+        registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+            if (uri != null) saveTemplePhoto(uri)
+        }
 
     private val categoryOptions = listOf(
         "animals" to "🐾 Orbi & Animals",
         "birds" to "🦜 Birds Pack",
-        "ocean" to "🐠 Fishes & Ocean",
-        "devotion" to "🪔 Devotion Temple"
+        "ocean" to "🐠 Fishes & Ocean"
     )
 
     private val animalsList = listOf(
@@ -94,17 +130,6 @@ class MainActivity : AppCompatActivity() {
     private val allPetsMap: Map<String, String> by lazy {
         (animalsList + birdsList + oceanList).toMap()
     }
-
-    private val deityOptions = listOf(
-        "0" to "🙏 गणेश जी", "1" to "🔱 शिव जी", "2" to "🪷 नारायण", "3" to "🦚 कृष्ण जी",
-        "4" to "🏹 श्री राम", "5" to "🌺 माँ दुर्गा", "6" to "🪷 माँ लक्ष्मी", "7" to "🚩 हनुमान जी",
-        "8" to "🎼 माँ सरस्वती", "9" to "🛕 जगन्नाथ जी", "10" to "🐀 करणी माता", "11" to "🌸 जीण माता"
-    )
-
-    private val templeRoutineOptions = listOf(
-        "auto" to "🕒 Auto IST", "morning" to "🌅 Morning Aarti", "prasad" to "🍯 Prasad",
-        "evening" to "🪔 Sandhya Aarti", "shayan" to "🌙 Shayan"
-    )
 
     private val genderOptions = listOf(
         "neutral" to "✨ Classic",
@@ -219,7 +244,13 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        previewStage.onTempleSoundToggle = { enabled -> runOnUiThread { updateConfig("templeSoundEnabled", enabled) } }
+        previewStage.onTempleSoundAnswer = { key, yes ->
+            config.put("templeAnswerKey", key)
+            config.put("templeAnswerYes", yes)
+            OrbiConfig.saveSettingsObj(this, config)
+            previewStage.applyConfigJson(config.toString())
+        }
+
         previewStage.applyConfigJson(config.toString())
         previewStage.applyWeatherState(currentWeather)
 
@@ -230,6 +261,7 @@ class MainActivity : AppCompatActivity() {
 
         setupTabs()
         setupControls()
+        setupTempleUi()
         setupWeatherUi()
         setupInAppUpdater()
         refreshBadges()
@@ -289,7 +321,10 @@ class MainActivity : AppCompatActivity() {
         val effCond = if (wOv == "live") currentWeather.condition else wOv
         val emoji = OrbiWeatherEngine.conditionEmoji(effCond)
         val tempTxt = if (wOv == "live" && currentWeather.isLiveFetch) " ${currentWeather.tempC.toInt()}°C" else ""
-        tvLiveStatus.text = "$petLabel • $emoji$tempTxt"
+        val inTemple = config.optString("worldTheme", "auto") == "temple"
+        val deityKey = config.optString("templeDeity", "ganesh")
+        val deityLabel = deityOptions.firstOrNull { it.first == deityKey }?.second ?: "Mandir"
+        tvLiveStatus.text = if (inTemple) "🛕 $deityLabel • $emoji$tempTxt" else "$petLabel • $emoji$tempTxt"
 
         val sOv = config.optString("seasonOverride", "auto")
         val effSeason = if (sOv == "auto") currentWeather.season else sOv
@@ -321,7 +356,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun showHelpDialog() {
         val helpMessage = """
-            ✨ ORBI v4.4.1 (Stable Classic + Hybrid 3D):
+            ✨ ORBI v4.5.0 (Devotion Mandir):
+            • Pets tab → Backdrop → 🛕 Mandir: 9 deities, live weather khidki, aarti routine
+            • Ghanti aur bujhe diye par tap karein, screen tap se Pushpa Varsha
+            • Shayan mein parde band; touch karte hi darshan
             • Full-Body 3D Animals, Birds Pack (Sparrow, Owl, Parrot, Peacock, Eagle, Penguin) & Ocean Fishes
             • Orbi Cute Pop-Out Limbs + 3-Layer 3D Parallax City & Summer Beach
             • Interactive Popping Bubbles: Seedha bubble par tap karke phodo!
@@ -556,39 +594,29 @@ class MainActivity : AppCompatActivity() {
 
         populateChips(findViewById(R.id.chipGroupWorld), worldOptions, config.optString("worldTheme", "auto")) {
             updateConfig("worldTheme", it)
+            refreshTempleVisibility()
+            refreshBadges()
         }
 
         val initialPet = config.optString("petType", "orbi")
-        val initialCat = config.optString("petCategory", OrbiConfig.getPetCategory(initialPet))
+        val initialCat = OrbiConfig.getPetCategory(initialPet)
         fun refreshPetRow(cat: String, selectedPet: String) {
-            val deityLabel = findViewById<TextView>(R.id.tvDeityLabel)
-            val deityGroup = findViewById<ChipGroup>(R.id.chipGroupDeity)
-            val routineLabel = findViewById<TextView>(R.id.tvTempleRoutineLabel)
-            val routineGroup = findViewById<ChipGroup>(R.id.chipGroupTempleRoutine)
-            val petGroup = findViewById<ChipGroup>(R.id.chipGroupPet)
-            val temple = cat == "devotion"
-            deityLabel.visibility = if (temple) View.VISIBLE else View.GONE
-            deityGroup.visibility = if (temple) View.VISIBLE else View.GONE
-            routineLabel.visibility = if (temple) View.VISIBLE else View.GONE
-            routineGroup.visibility = if (temple) View.VISIBLE else View.GONE
-            petGroup.visibility = if (temple) View.GONE else View.VISIBLE
-            if (temple) {
-                val selected = config.optInt("deityIndex", 0).toString()
-                populateChips(deityGroup, deityOptions, selected) { updateConfig("deityIndex", it.toInt()) }
-                populateChips(routineGroup, templeRoutineOptions, config.optString("templeRoutineOverride", "auto")) {
-                    updateConfig("templeRoutineOverride", it)
-                }
-                return
+            val list = when (cat) {
+                "birds" -> birdsList
+                "ocean" -> oceanList
+                else -> animalsList
             }
-            val list = when (cat) { "birds" -> birdsList; "ocean" -> oceanList; else -> animalsList }
             val safeSel = if (list.any { it.first == selectedPet }) selectedPet else list.first().first
-            populateChips(petGroup, list, safeSel) {
+            populateChips(findViewById(R.id.chipGroupPet), list, safeSel) {
                 updateConfig("petType", it)
                 config.put("petCategory", cat)
                 OrbiConfig.saveSettingsObj(this, config)
                 refreshBadges()
             }
-            if (safeSel != selectedPet) { updateConfig("petType", safeSel); refreshBadges() }
+            if (safeSel != selectedPet) {
+                updateConfig("petType", safeSel)
+                refreshBadges()
+            }
         }
 
         populateChips(findViewById(R.id.chipGroupCategory), categoryOptions, initialCat) { cat ->
@@ -710,10 +738,6 @@ class MainActivity : AppCompatActivity() {
         }
         val tvMusicVol = findViewById<TextView>(R.id.tvMusicVolLabel)
         val seekMusicVol = findViewById<SeekBar>(R.id.seekMusicVol)
-        val templeSoundSwitch = findViewById<SwitchMaterial>(R.id.switchTempleSound)
-        templeSoundSwitch.isChecked = config.optBoolean("templeSoundEnabled", false)
-        templeSoundSwitch.setOnCheckedChangeListener { _, checked -> updateConfig("templeSoundEnabled", checked) }
-
         val curVolPct = (config.optDouble("musicVolume", 0.45) * 100).toInt().coerceIn(0, 100)
         seekMusicVol.progress = curVolPct
         tvMusicVol.text = "Music Volume: $curVolPct%"
@@ -721,6 +745,110 @@ class MainActivity : AppCompatActivity() {
             tvMusicVol.text = "Music Volume: $p%"
             updateConfig("musicVolume", p / 100.0)
         })
+    }
+
+    // ---------------------------------------------------------------- Devotion Temple
+
+    private fun setupTempleUi() {
+        populateChips(findViewById(R.id.chipGroupDeity), deityOptions, config.optString("templeDeity", "ganesh")) {
+            updateConfig("templeDeity", it)
+            refreshBadges()
+        }
+        populateChips(findViewById(R.id.chipGroupTemplePhase), templePhaseOptions, config.optString("templePhase", "auto")) {
+            updateConfig("templePhase", it)
+        }
+        populateChips(findViewById(R.id.chipGroupTempleFx), templeEffectOptions, config.optString("templeEffects", "ask")) {
+            updateConfig("templeEffects", it)
+        }
+
+        // each slider moves in 30 minute steps
+        bindTimeSeek(R.id.seekTempleMorning, R.id.tvTempleMorning, "templeMorning", "🌅 Subah Aarti", 240, OrbiTempleScene.DEFAULT_MORNING)
+        bindTimeSeek(R.id.seekTempleNoon, R.id.tvTempleNoon, "templeNoon", "🍛 Dopahar Bhog", 660, OrbiTempleScene.DEFAULT_NOON)
+        bindTimeSeek(R.id.seekTempleEvening, R.id.tvTempleEvening, "templeEvening", "🪔 Sandhya Aarti", 1020, OrbiTempleScene.DEFAULT_EVENING)
+        bindTimeSeek(R.id.seekTempleShayan, R.id.tvTempleShayan, "templeShayan", "😴 Shayan (parda)", 1200, OrbiTempleScene.DEFAULT_SHAYAN)
+
+        findViewById<View>(R.id.btnTemplePhoto).setOnClickListener {
+            bounceTap(it)
+            try {
+                pickTemplePhoto.launch("image/*")
+            } catch (_: Exception) {
+                Toast.makeText(this, "Gallery app nahi mila", Toast.LENGTH_SHORT).show()
+            }
+        }
+        findViewById<View>(R.id.btnTemplePhotoRemove).setOnClickListener {
+            bounceTap(it)
+            val deity = config.optString("templeDeity", "ganesh")
+            OrbiTempleScene.photoFile(filesDir, deity).delete()
+            updateConfig("templePhotoStamp", System.currentTimeMillis())
+            Toast.makeText(this, "Wapas ORBI wali art lag gayi", Toast.LENGTH_SHORT).show()
+        }
+        refreshTempleVisibility()
+    }
+
+    private fun bindTimeSeek(seekId: Int, labelId: Int, key: String, title: String, minMinute: Int, def: Int) {
+        val seek = findViewById<SeekBar>(seekId)
+        val label = findViewById<TextView>(labelId)
+        val current = config.optInt(key, def)
+        seek.progress = ((current - minMinute) / 30).coerceIn(0, seek.max)
+        label.text = "$title: ${formatMinutes(current)}"
+        seek.setOnSeekBarChangeListener(simpleSeekListener { p ->
+            val minutes = minMinute + p * 30
+            label.text = "$title: ${formatMinutes(minutes)}"
+            updateConfig(key, minutes)
+        })
+    }
+
+    private fun formatMinutes(total: Int): String {
+        val h = (total / 60) % 24
+        val m = total % 60
+        val ampm = if (h >= 12) "PM" else "AM"
+        val hh = if (h % 12 == 0) 12 else h % 12
+        return String.format(Locale.US, "%d:%02d %s", hh, m, ampm)
+    }
+
+    private fun refreshTempleVisibility() {
+        val inTemple = config.optString("worldTheme", "auto") == "temple"
+        findViewById<View>(R.id.cardTemple).visibility = if (inTemple) View.VISIBLE else View.GONE
+        findViewById<TextView>(R.id.tvPreviewHint).text =
+            if (inTemple) "Ghanti & Diya tap karein" else "Pop Bubbles • 2× Flip"
+        findViewById<TextView>(R.id.btnPreviewCycle).text = if (inTemple) "🌸 Pushpa Varsha" else "🎭 Test Trick"
+        findViewById<TextView>(R.id.btnMoodHappy).text = if (inTemple) "🌸 Pushpa" else "😊 Happy"
+        findViewById<TextView>(R.id.btnMoodLove).text = if (inTemple) "🪔 Deep" else "💖 Love"
+        findViewById<TextView>(R.id.btnMoodFlip).text = if (inTemple) "🔔 Ghanti" else "🤸 Flip"
+        findViewById<TextView>(R.id.btnMoodSleep).text = if (inTemple) "🌙 Parda" else "😴 Sleep"
+    }
+
+    /** Copies the chosen image into private storage, downscaled so it stays light. */
+    private fun saveTemplePhoto(uri: Uri) {
+        val deity = config.optString("templeDeity", "ganesh")
+        Thread {
+            var ok = false
+            try {
+                // ImageDecoder also applies the photo's rotation (EXIF)
+                val source = ImageDecoder.createSource(contentResolver, uri)
+                val bmp = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                    val longest = maxOf(info.size.width, info.size.height)
+                    if (longest > 1200) {
+                        val k = 1200f / longest
+                        decoder.setTargetSize((info.size.width * k).toInt(), (info.size.height * k).toInt())
+                    }
+                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                }
+                OrbiTempleScene.photoFile(filesDir, deity).outputStream().use {
+                    ok = bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
+                }
+                bmp.recycle()
+            } catch (_: Exception) {
+            }
+            runOnUiThread {
+                if (ok) {
+                    updateConfig("templePhotoStamp", System.currentTimeMillis())
+                    Toast.makeText(this, "🖼️ Photo mandir mein lag gayi", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(this, "Ye photo load nahi ho payi", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }.start()
     }
 
     private fun populateChips(
@@ -801,6 +929,13 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // The home screen wallpaper may have saved changes (music pill, aarti answer)
+        // while this screen was in the background, so reload before editing anything.
+        config = OrbiConfig.getSettingsObj(this)
+        populateChips(findViewById(R.id.chipGroupMusic), musicOptions, config.optString("musicMode", "off")) {
+            updateConfig("musicMode", it)
+        }
+        previewStage.applyConfigJson(config.toString())
         previewStage.setPreviewActive(true)
         val rel = pendingRelease
         if (downloadStartedExternally && rel != null) {
