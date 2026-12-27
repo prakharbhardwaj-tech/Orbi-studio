@@ -57,7 +57,7 @@
                         android:layout_height="wrap_content"
                         android:paddingHorizontal="8dp"
                         android:paddingVertical="2dp"
-                        android:text="v4.4.1"
+                        android:text="v4.5.0"
                         android:textColor="#7DD3FC"
                         android:textSize="11sp"
                         android:textStyle="bold" />
@@ -67,7 +67,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Stable Classic + 3D World • Android 10+"
+                android:text="3D World + Devotion Mandir • Android 10+"
                 android:textColor="#9BB0DA"
                 android:textSize="11sp" />
         </LinearLayout>
@@ -173,7 +173,7 @@
                         android:background="#0D1630"
                         android:paddingHorizontal="8dp"
                         android:paddingVertical="3dp"
-                        android:text="Installed: v4.4.1  →  New: v4.5.0"
+                        android:text="Installed: v4.5.0  →  New: v4.6.0"
                         android:textColor="#38BDF8"
                         android:textSize="11sp"
                         android:textStyle="bold" />
@@ -285,6 +285,7 @@
                             app:cardElevation="0dp">
 
                             <TextView
+                                android:id="@+id/tvPreviewHint"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:paddingHorizontal="9dp"
@@ -506,6 +507,164 @@
                 </LinearLayout>
 
                 <LinearLayout
+                    android:id="@+id/cardTemple"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="14dp"
+                    android:background="@drawable/bg_glass_card"
+                    android:orientation="vertical"
+                    android:padding="16dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="🛕 Mandir Darshan"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/chipGroupDeity"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        app:selectionRequired="true"
+                        app:singleSelection="true" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="⏰ Routine (Live ya Test)"
+                        android:textColor="#CBD5E1"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/chipGroupTemplePhase"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        app:selectionRequired="true"
+                        app:singleSelection="true" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="🔔 Aarti Sound Effects"
+                        android:textColor="#CBD5E1"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/chipGroupTempleFx"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        app:selectionRequired="true"
+                        app:singleSelection="true" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="🕰️ Aarti ke Samay"
+                        android:textColor="#CBD5E1"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvTempleMorning"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:textColor="#CBD5E1"
+                        android:textSize="13sp" />
+
+                    <SeekBar
+                        android:id="@+id/seekTempleMorning"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:max="8"
+                        android:progressTint="#FFD43B"
+                        android:thumbTint="#FFD43B" />
+
+                    <TextView
+                        android:id="@+id/tvTempleNoon"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:textColor="#CBD5E1"
+                        android:textSize="13sp" />
+
+                    <SeekBar
+                        android:id="@+id/seekTempleNoon"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:max="8"
+                        android:progressTint="#FFD43B"
+                        android:thumbTint="#FFD43B" />
+
+                    <TextView
+                        android:id="@+id/tvTempleEvening"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:textColor="#CBD5E1"
+                        android:textSize="13sp" />
+
+                    <SeekBar
+                        android:id="@+id/seekTempleEvening"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:max="8"
+                        android:progressTint="#FFD43B"
+                        android:thumbTint="#FFD43B" />
+
+                    <TextView
+                        android:id="@+id/tvTempleShayan"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:textColor="#CBD5E1"
+                        android:textSize="13sp" />
+
+                    <SeekBar
+                        android:id="@+id/seekTempleShayan"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:max="7"
+                        android:progressTint="#FFD43B"
+                        android:thumbTint="#FFD43B" />
+
+                    <Button
+                        android:id="@+id/btnTemplePhoto"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="🖼️ Is deity ke liye apni photo lagayein"
+                        android:textAllCaps="false"
+                        android:textColor="#FFD43B"
+                        android:textSize="12sp"
+                        app:strokeColor="#355194" />
+
+                    <Button
+                        android:id="@+id/btnTemplePhotoRemove"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="↩️ Photo hatayein"
+                        android:textAllCaps="false"
+                        android:textColor="#FFD43B"
+                        android:textSize="12sp"
+                        app:strokeColor="#355194" />
+                </LinearLayout>
+
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="14dp"
@@ -537,46 +696,6 @@
                         android:textColor="#CBD5E1"
                         android:textSize="13sp"
                         android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/tvDeityLabel"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:text="🪔 Choose Your Deity"
-                        android:textColor="#FFDDA3"
-                        android:textSize="13sp"
-                        android:textStyle="bold"
-                        android:visibility="gone" />
-
-                    <com.google.android.material.chip.ChipGroup
-                        android:id="@+id/chipGroupDeity"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:visibility="gone"
-                        app:selectionRequired="true"
-                        app:singleSelection="true" />
-
-                    <TextView
-                        android:id="@+id/tvTempleRoutineLabel"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:text="🕉️ Temple Routine Preview"
-                        android:textColor="#FFDDA3"
-                        android:textSize="13sp"
-                        android:textStyle="bold"
-                        android:visibility="gone" />
-
-                    <com.google.android.material.chip.ChipGroup
-                        android:id="@+id/chipGroupTempleRoutine"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:visibility="gone"
-                        app:selectionRequired="true"
-                        app:singleSelection="true" />
 
                     <com.google.android.material.chip.ChipGroup
                         android:id="@+id/chipGroupPet"
@@ -1044,15 +1163,6 @@
                         android:layout_marginTop="10dp"
                         app:selectionRequired="true"
                         app:singleSelection="true" />
-
-                    <com.google.android.material.switchmaterial.SwitchMaterial
-                        android:id="@+id/switchTempleSound"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
-                        android:checked="false"
-                        android:text="🪔 Allow soft Aarti bells (never auto-start without opt-in)"
-                        android:textColor="#E2E8F0" />
 
                     <TextView
                         android:id="@+id/tvMusicVolLabel"
