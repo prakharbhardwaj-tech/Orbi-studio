@@ -1,3 +1,4 @@
+// ORBI Studio Cloudflare Worker — serves web/ PWA and injects latest GitHub Release meta tag.
 const GITHUB_LATEST_API =
   "https://api.github.com/repos/prakharbhardwaj-tech/Orbi-studio/releases/latest";
 
